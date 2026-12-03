@@ -45,13 +45,13 @@ module example.payroll exposing (
     deductionAmount,
     deductionTotal,
     nonTaxableCommutingCeiling,
-    contributionMonthWithheldIn,
-    hourlyRateFor,
+    ContributionMonthWithheldIn,
+    HourlyRateFor,
     NoScheduledHours,
-    upliftPay,
-    taxableAmount,
-    withholdingTaxOf,
-    buildPaySlip,
+    UpliftPay,
+    TaxableAmount,
+    WithholdingTaxOf,
+    BuildPaySlip,
     DeductionsExceedGross
 )
 
@@ -80,10 +80,10 @@ let payMonthOf (d: Date): PayMonth = PayMonth(Date.addDays(1 - Date.day(d), d))
 // slip is an argument about this line: an employee who leaves at the end of June has June's premium
 // deducted from a July payment that may not exist, so it is taken from June's pay instead — and that is
 // the only month in which two premiums are deducted at once.
-behavior contributionMonthWithheldIn : (pay: PayMonth) -> ContributionMonth
+behavior ContributionMonthWithheldIn : (pay: PayMonth) -> ContributionMonth
     constructs ContributionMonth
 
-let contributionMonthWithheldIn (pay) = monthOf(Date.addMonths(0 - 1, pay.value))
+let ContributionMonthWithheldIn (pay) = monthOf(Date.addMonths(0 - 1, pay.value))
 
 // === The hourly rate ===
 
@@ -98,11 +98,11 @@ data HourlyRate = Decimal
 // the yearly average of them where the months differ (労働基準法施行規則第19条第1項第4号). The base is
 // the scheduled wage, because §37(5) strips family, housing and commuting allowances out of what an
 // uplift is computed on — which is exactly the split example.employee's four allowance fields carry.
-behavior hourlyRateFor : (remuneration: MonthlyRemuneration, monthlyScheduledHours: Hours)
+behavior HourlyRateFor : (remuneration: MonthlyRemuneration, monthlyScheduledHours: Hours)
         -> HourlyRate | NoScheduledHours
     constructs HourlyRate
 
-let hourlyRateFor (remuneration, monthlyScheduledHours) = {
+let HourlyRateFor (remuneration, monthlyScheduledHours) = {
     guard monthlyScheduledHours >= 1.0m else NoScheduledHours
     HourlyRate(Rational.toDecimal(10, HALF_UP,
         Decimal.fromInt(scheduledWage(remuneration).value) / monthlyScheduledHours.value))
@@ -116,10 +116,10 @@ let hourlyRateFor (remuneration, monthlyScheduledHours) = {
 // Why HALF_UP: an uplift with a fraction of a yen is settled by dropping under 50 sen and carrying 50
 // sen and above (昭和63年基発第150号). It is the opposite convention from the one the same payroll
 // applies to a premium two functions below, and the two live one screen apart on purpose.
-behavior upliftPay : (rate: HourlyRate, tally: MonthlyTally, rates: UpliftRates) -> Yen
+behavior UpliftPay : (rate: HourlyRate, tally: MonthlyTally, rates: UpliftRates) -> Yen
     constructs Yen
 
-let upliftPay (rate, tally, rates) =
+let UpliftPay (rate, tally, rates) =
     Yen(Decimal.toInt(HALF_UP,
         rate.value * ( tally.overtimeWithinSixty.value * (1.0m + rates.overtime)
                      + tally.overtimeBeyondSixty.value * (1.0m + rates.extendedOvertime)
@@ -182,14 +182,14 @@ let nonTaxableCommuting (remuneration: MonthlyRemuneration): Yen =
 // are the ones *withheld now*, which by the arrears rule above are the previous month's — so the amount
 // somebody's tax is computed on depends on a month they had already left, if they left.
 // The amount withholding is computed on is a Yen, and it is answered as one.
-behavior taxableAmount : (
+behavior TaxableAmount : (
     remuneration:  MonthlyRemuneration,
     upliftPay:     Yen,
     socialInsurance: Yen
 ) -> Yen | DeductionsExceedGross
     constructs Yen
 
-let taxableAmount (remuneration, upliftPay, socialInsurance) = {
+let TaxableAmount (remuneration, upliftPay, socialInsurance) = {
     let gross = totalRemuneration(remuneration) + upliftPay
     let subtracted = nonTaxableCommuting(remuneration) + socialInsurance
     guard gross >= subtracted else DeductionsExceedGross
@@ -200,7 +200,7 @@ let taxableAmount (remuneration, upliftPay, socialInsurance) = {
 // eight columns and is republished every year, so it is read rather than written down — the same
 // decision example.socialinsurance made about premium rates. The dependant count is the column, and
 // example.dependents is what decides it.
-behavior withholdingTaxOf : (taxable: Yen, dependants: Int) -> Yen
+behavior WithholdingTaxOf : (taxable: Yen, dependants: Int) -> Yen
 
 // === The pay slip ===
 
@@ -229,11 +229,11 @@ data PaySlip =
     }
     invariant net.value + deductionSum(deductions) == earnings.fixed.value + earnings.uplift.value
 
-behavior buildPaySlip : (month: PayMonth, earnings: Earnings, deductions: List<Deduction>)
+behavior BuildPaySlip : (month: PayMonth, earnings: Earnings, deductions: List<Deduction>)
         -> PaySlip | DeductionsExceedGross
     constructs PaySlip, Yen
 
-let buildPaySlip (month, earnings, deductions) = {
+let BuildPaySlip (month, earnings, deductions) = {
     // Why this is a business outcome and not an abort: a month of unpaid leave with premiums still owed
     // produces a negative net, and payroll answers it by carrying the shortfall to the following month.
     // It is a real thing that happens, so it is a case somebody can act on.
@@ -257,7 +257,7 @@ let pay300k = MonthlyRemuneration
 
 let monthlyScheduled = Hours(160.0m)
 
-example hourlyRateFor
+example HourlyRateFor
     | "280,000 yen of scheduled wage over 160 hours is 1,750 an hour, and the allowances §37(5) strips are not in it" :
         (pay300k, monthlyScheduled) -> HourlyRate(1750.0m)
     | "a month with no scheduled hours has no rate to divide into, and says so rather than aborting" :
@@ -280,7 +280,7 @@ let tenHoursOvertime = MonthlyTally
     , statutoryHoliday = Hours(0.0m)
     }
 
-example upliftPay
+example UpliftPay
     | "ten hours over at 1.25 and two of them at night for a further quarter" :
         (HourlyRate(1750.0m), tenHoursOvertime, upliftRates) -> Yen(22750)
     | "a fraction of a yen is carried at 50 sen, which is the opposite of what a premium does" :
@@ -298,7 +298,7 @@ example upliftPay
     | "a rate of nothing earns nothing whatever was worked" :
         (HourlyRate(0.0m), tenHoursOvertime, upliftRates) -> Yen(0)
 
-example contributionMonthWithheldIn
+example ContributionMonthWithheldIn
     | "the premium on a July pay slip is June's premium" :
         (PayMonth(Date("2026-07-01"))) -> ContributionMonth(Date("2026-06-01"))
     | "the premium on a January pay slip is December's, of the year before" :
@@ -319,7 +319,7 @@ let julyDeductions =
 
 let shortDeduction = AgreedDeduction { name = DeductionName("a"), amount = Yen(1), agreement = AgreementNumber("b") }
 
-example buildPaySlip
+example BuildPaySlip
     | "a deduction with a one-character name and agreement number is a deduction like any other" :
         (PayMonth(Date("2026-07-01")),
          Earnings { fixed = Yen(300000), uplift = Yen(0) },
@@ -415,7 +415,7 @@ example buildPaySlip
                    , net = Yen(9999999999999)
                    }
 
-example taxableAmount
+example TaxableAmount
     | "gross less the exempt commuting allowance and less this month's premiums" :
         (pay300k, Yen(22750), Yen(43965)) -> Yen(263785)
     | "a commuting allowance of exactly 150,000 is wholly exempt" :

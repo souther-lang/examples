@@ -38,7 +38,7 @@ data 会員 =
 // --- 外界依存：DB から会員を引く。jOOQ 実装を Java 側から注入する（13章）---
 // 照会の失敗ケースはただの data（error でも Result でもない）。項目を持たない data は出力欄に
 // 名前を書けばそれが宣言になるので、会員なし・保存データ不正 に data の行は要らない（8.4 unit-data）。
-behavior findMember : (id: 会員ID) -> 会員 | 会員なし | 保存データ不正
+behavior FindMember : (id: 会員ID) -> 会員 | 会員なし | 保存データ不正
 
 // --- 表示用の整形（純粋 behavior）---
 data 会員表示 =
@@ -53,7 +53,7 @@ behavior 会員を表示用に整形する : (会員: 会員) -> 会員表示
 let 会員を表示用に整形する (会員) = 会員表示 { id = 会員.id.value, メール = アドレス値(会員.メール), 表示名 = 会員.表示名 }
 
 // --- 照会 → 整形 ---
-behavior 会員を照会し整形する = findMember >-> 会員を表示用に整形する
+behavior 会員を照会し整形する = FindMember >-> 会員を表示用に整形する
 
 // === 通知：アクティベート済みのメールにだけ送れる ===
 // 送信そのものは注入 behavior（let 無し）。実装は Java 側のダミー（ログ出力）を注入する（13.2）。
@@ -94,35 +94,35 @@ data 登録要求 =
 data 登録済み = { id: 会員ID }
 
 // --- 外界依存（Java 注入）---
-behavior findByEmail : (メール: メールアドレス) -> 会員 | 会員なし
+behavior FindByEmail : (メール: メールアドレス) -> 会員 | 会員なし
 behavior 発番する : (要求: 登録要求) -> 会員ID
     constructs 会員ID
-behavior saveMember : (会員: 会員) -> 登録済み
+behavior SaveMember : (会員: 会員) -> 登録済み
     constructs 登録済み
 
 // --- 登録：読む → 検査 → 書く ---
 // 新規会員のメールは未アクティベート（登録直後は確認前）。
 behavior 登録する : (要求: 登録要求) -> 登録済み | 重複メール
-    depends on findByEmail, 発番する, saveMember
+    depends on FindByEmail, 発番する, SaveMember
 
-let 登録する (要求, findByEmail, 発番する, saveMember) =
-    match findByEmail(要求.メール) with
+let 登録する (要求, FindByEmail, 発番する, SaveMember) =
+    match FindByEmail(要求.メール) with
         | 会員     -> 重複メール
-        | 会員なし   -> saveMember(会員 {
+        | 会員なし   -> SaveMember(会員 {
             id = 発番する(要求),
             メール = 未アクティベート(要求.メール),
             表示名 = 要求.表示名
         })
 
 // --- fake + example ---
-fake findByEmail
+fake FindByEmail
     | (メールアドレス("dup@example.com")) -> 会員 { id = 会員ID("m-1"), メール = 未アクティベート(メールアドレス("dup@example.com")), 表示名 = "既存" }
     | _ -> 会員なし
 
 fake 発番する
     | _ -> 会員ID("m-100")
 
-fake saveMember
+fake SaveMember
     | _ -> 登録済み { id = 会員ID("m-100") }
 
 example 登録する
@@ -145,7 +145,7 @@ example 会員を表示用に整形する
 
 // --- 外界との契約 ---
 // 注入される behavior の行。束ねられた実装が、DB に対してこの答えを返すことを求める。
-example findMember
+example FindMember
     | "保存されている会員は ID で引ける" :
         (会員ID("m-1"))
             -> 会員 { id = 会員ID("m-1"), メール = アクティベート済み(メールアドレス("a@example.com")), 表示名 = "A" }
@@ -157,18 +157,18 @@ example findMember
 example 会員を照会し整形する
     | "引いた会員は表示用に整形されて返る" :
         (会員ID("m-1"))
-            with findMember = 会員 { id = 会員ID("m-1"), メール = アクティベート済み(メールアドレス("a@example.com")), 表示名 = "A" }
+            with FindMember = 会員 { id = 会員ID("m-1"), メール = アクティベート済み(メールアドレス("a@example.com")), 表示名 = "A" }
             -> 会員表示 { id = "m-1", メール = "a@example.com", 表示名 = "A" }
     | "引けない ID は 会員なし のまま返る" :
         (会員ID("m-none"))
-            with findMember = 会員なし
+            with FindMember = 会員なし
             -> 会員なし
     | "読めない保存データは 保存データ不正 のまま返る" :
         (会員ID("m-broken"))
-            with findMember = 保存データ不正
+            with FindMember = 保存データ不正
             -> 保存データ不正
 
-example findByEmail
+example FindByEmail
     | "登録済みのメールは会員を返す" :
         (メールアドレス("dup@example.com"))
             -> 会員 { id = 会員ID("m-1"), メール = 未アクティベート(メールアドレス("dup@example.com")), 表示名 = "既存" }
@@ -180,7 +180,7 @@ example 発番する
         (登録要求 { メール = メールアドレス("new@example.com"), 表示名 = "新人" })
             -> 会員ID("m-100")
 
-example saveMember
+example SaveMember
     | "アクティベート済みの会員を保存すると、その ID が返る" :
         (会員 { id = 会員ID("m-100"), メール = アクティベート済み(メールアドレス("!@!.!")), 表示名 = "x" })
             -> 登録済み { id = 会員ID("m-100") }

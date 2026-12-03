@@ -45,12 +45,12 @@ import example.pipeline ( OpportunityId, OpportunityName, Opportunity, OpenOppor
                         , acme, acmeQualified, acmeDiscovered, acmeValued, acmeIdentified, acmeChampioned
                         , acmeQuoted, acmeInNegotiation, acmeWon, acmeLost
                         , CompetitorLoss, IncumbentRetained, NoBudget, NoDecision, PriceLoss
-                        , categoryOf, probabilityFor )
+                        , CategoryOf, probabilityFor )
 import example.activity ( StaleReport )
 
 // === Values ===
 
-// "FY26-Q3". Built by periodOf rather than received, and legal as a boundary map key because it is a
+// "FY26-Q3". Built by PeriodOf rather than received, and legal as a boundary map key because it is a
 // String-backed newtype — which is the whole reason the period is a string and not a product of a year and a
 // quarter. A product cannot be a key, so a shape that would have been two Ints is one formatted string, and
 // the format is a rule rather than a convention.
@@ -98,7 +98,7 @@ data Leaderboard = { owners: List<UserId> }
 data OnTrack      = { attainment: Attainment }
 data ShortOfQuota = { gap: Amount, attainment: Attainment }
 
-// === periodOf: the key the domain builds ===
+// === PeriodOf: the key the domain builds ===
 // Salesforce's fiscal year starts in a month the org chooses, so the month is a parameter rather than a
 // constant. The year is the calendar year the fiscal year starts in; the quarter counts from that month.
 //
@@ -115,15 +115,15 @@ let periodLabel (d: Date, fyStart: Int): String =
     "FY" ++ String.padLeft(2, "0", String.fromInt(Int.floorMod(fiscalYearOf(d, fyStart), 100)))
          ++ "-Q" ++ String.fromInt(quarterOf(d, fyStart))
 
-behavior periodOf : (closeDate: Date, fiscalYearStartMonth: Int) -> FiscalPeriod | InvalidFiscalYearStart
+behavior PeriodOf : (closeDate: Date, fiscalYearStartMonth: Int) -> FiscalPeriod | InvalidFiscalYearStart
     constructs FiscalPeriod
 
-let periodOf (closeDate, fiscalYearStartMonth) = {
+let PeriodOf (closeDate, fiscalYearStartMonth) = {
     guard fiscalYearStartMonth >= 1 && fiscalYearStartMonth <= 12 else InvalidFiscalYearStart
     FiscalPeriod(periodLabel(closeDate, fiscalYearStartMonth))
 }
 
-example periodOf
+example PeriodOf
     | "a calendar fiscal year puts the end of September in the third quarter" :
         (Date("2026-09-30"), 1)
         -> FiscalPeriod("FY26-Q3")
@@ -171,8 +171,8 @@ example periodOf
         -> InvalidFiscalYearStart
 
 // === Reading a deal ===
-// An imported behavior that depends on nothing is called by name, and categoryRollupOf below does exactly
-// that with example.pipeline's categoryOf — because categoryRollupOf is itself a behavior, and a behavior
+// An imported behavior that depends on nothing is called by name, and CategoryRollupOf below does exactly
+// that with example.pipeline's CategoryOf — because CategoryRollupOf is itself a behavior, and a behavior
 // is callable from another behavior's body, cross-module or not. weightedOf below is an ordinary helper
 // `let`, not a behavior, and a helper never reaches a behavior — it reaches a published helper instead:
 // pipeline publishes probabilityFor (ADR-0075), which a helper reaches the same way it reaches any
@@ -212,7 +212,7 @@ let yenRates = RateTable { base = CurrencyCode("JPY"), rates = Map.fromList(
     [ (CurrencyCode("JPY"), ConversionRate(1.0m))
     , (CurrencyCode("USD"), ConversionRate(150.0m)) ]) }
 
-// === weightedForecast ===
+// === WeightedForecast ===
 // The weighted figure is probability × amount ÷ 100, and this is the one place in the project where a division
 // is the arithmetic rather than a way of writing a ratio. So the scale and the rounding mode are named at the
 // call, once per deal, and the answer is a Decimal rather than a union because the denominator is a literal
@@ -246,14 +246,14 @@ let unpriced (opps: List<OpenOpportunity>, rates: RateTable): Set<CurrencyCode> 
     Set.fromList(List.map(.currency,
         List.filter(opp -> Bool.not(Map.containsKey(opp.currency, rates.rates)), opps)))
 
-behavior weightedForecast : (owner: UserId, opps: List<OpenOpportunity>, fiscalYearStartMonth: Int,
+behavior WeightedForecast : (owner: UserId, opps: List<OpenOpportunity>, fiscalYearStartMonth: Int,
                              rates: RateTable)
         -> Forecast | InvalidFiscalYearStart | UnconvertibleCurrency
     constructs Forecast, FiscalPeriod, Amount, UnconvertibleCurrency
 
 // `List.filterMap` drops the deals that could not be converted, and the guard then says the count has
 // to match: a forecast that quietly lost a deal is worse than no forecast, because it looks like one.
-let weightedForecast (owner, opps, fiscalYearStartMonth, rates) = {
+let WeightedForecast (owner, opps, fiscalYearStartMonth, rates) = {
     guard fiscalYearStartMonth >= 1 && fiscalYearStartMonth <= 12 else InvalidFiscalYearStart
     let entries = List.filterMap(opp -> weightedEntry(opp, fiscalYearStartMonth, rates), opps)
     guard List.length(entries) == List.length(opps)
@@ -308,7 +308,7 @@ let janForecast = Forecast
     , byPeriod = Map.fromList([ (FiscalPeriod("FY00-Q1"), Amount(0.00m)) ])
     }
 
-example weightedForecast
+example WeightedForecast
     | "a deal in the first stage weighs a tenth of itself, in the quarter it closes in" :
         (UserId("u-001"), [ acmeDeal ], 1, yenRates)
         -> Forecast
@@ -594,22 +594,22 @@ let amountOfAny (opp: Opportunity): Decimal =
         | Prospecting | Qualification | NeedsAnalysis | ValueProposition | IdDecisionMakers
         | PerceptionAnalysis | ProposalPriceQuote | NegotiationReview | ClosedLost -> opp.amount.value
 
-behavior categoryRollupOf : (opps: List<Opportunity>) -> CategoryRollup
+behavior CategoryRollupOf : (opps: List<Opportunity>) -> CategoryRollup
     constructs CategoryRollup, Amount
 
-let categoryRollupOf (opps) = {
+let CategoryRollupOf (opps) = {
     let money: Map<ForecastCategory, Decimal> =
-        List.fold((acc, opp) -> Map.updateOrInsert(categoryOf(opp), amountOfAny(opp),
+        List.fold((acc, opp) -> Map.updateOrInsert(CategoryOf(opp), amountOfAny(opp),
                                            running -> Decimal.add(running, amountOfAny(opp)), acc),
                   Map.empty, opps)
     CategoryRollup
         { byCategory = Map.mapValues((category, total) -> Amount(total), money)
-        , countByCategory = List.fold((acc, opp) -> Map.updateOrInsert(categoryOf(opp), 1, n -> n + 1, acc),
+        , countByCategory = List.fold((acc, opp) -> Map.updateOrInsert(CategoryOf(opp), 1, n -> n + 1, acc),
                                       Map.empty, opps)
         }
 }
 
-example categoryRollupOf
+example CategoryRollupOf
     | "every stage lands in its category, and a win counts at what it was won at" :
         ([ acme, acmeQualified, acmeDiscovered, acmeValued, acmeIdentified, acmeInNegotiation, acmeWon
          , acmeLost ])
@@ -640,7 +640,7 @@ example categoryRollupOf
         ([ ])
         -> CategoryRollup { byCategory = Map.empty, countByCategory = Map.empty }
 
-// === commitNumber ===
+// === CommitNumber ===
 // The number a rep is actually held to: negotiation only. Everything earlier is a hope and everything closed
 // is history.
 let isCommit (opp: OpenOpportunity): Bool =
@@ -654,18 +654,18 @@ let isCommit (opp: OpenOpportunity): Bool =
         | PerceptionAnalysis -> false
         | ProposalPriceQuote -> false
 
-behavior commitNumber : (opps: List<OpenOpportunity>) -> Amount
+behavior CommitNumber : (opps: List<OpenOpportunity>) -> Amount
     constructs Amount
 
-let commitNumber (opps) =
+let CommitNumber (opps) =
     Amount(List.sum(List.map(opp -> opp.amount.value,
                              List.filter(opp -> isCommit(opp), opps))))
 
-// === quotaFor and attainment ===
+// === QuotaFor and attainment ===
 // Quotas live in the compensation system, which is administered by a different team on a different cycle, so
 // the lookup is injected. Two inputs, which makes its generated base the third injected shape in the project:
 // a standalone abstract class with apply(UserId, FiscalPeriod).
-example commitNumber
+example CommitNumber
     | "only the deals in negotiation are a commitment, and their asks are added" :
         ([ acme, acmeQualified, acmeDiscovered, acmeValued, acmeIdentified, acmeChampioned, acmeQuoted
          , acmeInNegotiation
@@ -676,7 +676,7 @@ example commitNumber
         ([ acme ])
         -> Amount(0.0m)
 
-behavior quotaFor : (owner: UserId, period: FiscalPeriod) -> Quota
+behavior QuotaFor : (owner: UserId, period: FiscalPeriod) -> Quota
 
 // A period with no deals is not a forecast of zero. The difference matters to the person being asked about the
 // quarter, so the optional Map.get answers with is opened into a named case rather than defaulted.
@@ -689,11 +689,11 @@ let attainmentOf (forecast: Decimal, quota: Decimal): Attainment =
     Attainment(Int.min(999,
         Rational.toInt(DOWN, Decimal.round(0, HALF_UP, forecast * 100.0m) / quota)))
 
-behavior quotaGap : (forecast: Forecast, quota: Quota, period: FiscalPeriod)
+behavior QuotaGap : (forecast: Forecast, quota: Quota, period: FiscalPeriod)
         -> OnTrack | ShortOfQuota | NoForecastForPeriod
     constructs OnTrack, ShortOfQuota, Amount, Attainment
 
-let quotaGap (forecast, quota, period) =
+let QuotaGap (forecast, quota, period) =
     match Map.get(period, forecast.byPeriod) with
         | None -> NoForecastForPeriod
         | Some got ->
@@ -703,7 +703,7 @@ let quotaGap (forecast, quota, period) =
                               , attainment = attainmentOf(got.value, quota.value)
                               }
 
-example quotaGap
+example QuotaGap
     | "a quarter above quota is on track, and says by how much of it" :
         (q3Forecast, Quota(100000.00m), FiscalPeriod("FY26-Q3"))
         -> OnTrack { attainment = Attainment(150) }
@@ -727,18 +727,18 @@ example quotaGap
         -> ShortOfQuota { gap = Amount(1.00m), attainment = Attainment(0) }
 
 // The same question with the quota read rather than passed: read, compute, answer. This is the shape every
-// behavior in this project that touches the outside world has, and the only reason quotaGap exists beside it is
+// behavior in this project that touches the outside world has, and the only reason QuotaGap exists beside it is
 // that a caller who already knows the quota should not have to inject a lookup to say so.
-behavior attainmentFor : (owner: UserId, forecast: Forecast, period: FiscalPeriod)
+behavior AttainmentFor : (owner: UserId, forecast: Forecast, period: FiscalPeriod)
         -> OnTrack | ShortOfQuota | NoForecastForPeriod
-    depends on quotaFor
+    depends on QuotaFor
     constructs OnTrack, ShortOfQuota, Amount, Attainment
 
-let attainmentFor (owner, forecast, period, quotaFor) =
+let AttainmentFor (owner, forecast, period, QuotaFor) =
     match Map.get(period, forecast.byPeriod) with
         | None -> NoForecastForPeriod
         | Some got -> {
-            let quota = quotaFor(owner, period)
+            let quota = QuotaFor(owner, period)
             if Decimal.compare(got.value, quota.value) >= 0
             then OnTrack { attainment = attainmentOf(got.value, quota.value) }
             else ShortOfQuota { gap = Amount(Decimal.subtract(quota.value, got.value))
@@ -748,11 +748,11 @@ let attainmentFor (owner, forecast, period, quotaFor) =
 
 // The comp plan as a table. The `_` row is every other rep and every other quarter, which is what makes the
 // happy path a path rather than the only path.
-fake quotaFor
+fake QuotaFor
     | (UserId("u-001"), FiscalPeriod("FY26-Q3")) -> Quota(100000.00m)
     | _                                         -> Quota(500000.00m)
 
-example attainmentFor
+example AttainmentFor
     | "the rep's own quota for that quarter is what the forecast is held against" :
         (UserId("u-001"), q3Forecast, FiscalPeriod("FY26-Q3"))
         -> OnTrack { attainment = Attainment(150) }
@@ -770,18 +770,18 @@ example attainmentFor
          FiscalPeriod("FY26-Q3"))
         -> OnTrack { attainment = Attainment(999) }
 
-// === dealsAtRisk ===
+// === DealsAtRisk ===
 // A commit-category deal with no activity inside the cadence is the deal inspection question. It reads
 // example.activity's report and answers with example.forecasting's case: a context that has nothing to say
 // states its own silence, rather than passing activity's NeverTouched through a union declared here.
 let staleDaysOf (opp: OpenOpportunity, stale: StaleReport): Int =
     Option.withDefault(0, Map.get(opp.accountId, stale.daysSince))
 
-behavior dealsAtRisk : (opps: List<OpenOpportunity>, stale: StaleReport, staleAfter: Int)
+behavior DealsAtRisk : (opps: List<OpenOpportunity>, stale: StaleReport, staleAfter: Int)
         -> RiskReport | NoActivityRecorded
     constructs RiskReport, Amount
 
-let dealsAtRisk (opps, stale, staleAfter) = {
+let DealsAtRisk (opps, stale, staleAfter) = {
     guard Map.size(stale.daysSince) >= 1 else NoActivityRecorded
     let (risky, healthy) =
         List.partition(opp -> isCommit(opp) && staleDaysOf(opp, stale) >= staleAfter, opps)
@@ -798,7 +798,7 @@ let secondCommit = NegotiationReview { ...acmeInNegotiation, id = OpportunityId(
                                      , accountId = AccountId("001000000000101")
                                      , amount = Amount(3000000.00m), floorAmount = Amount(2500000.00m) }
 
-example dealsAtRisk
+example DealsAtRisk
     | "a commit deal whose account has gone quiet is at risk, and the ones that have not are healthy" :
         ([ acmeInNegotiation, secondCommit, acmeQuoted ], coldAccount, 14)
         -> RiskReport { atRisk = [ OpportunityId("006000000000001") ]
@@ -880,11 +880,11 @@ let forecastsUnder (node: RoleNode, byOwner: Map<UserId, Forecast>): List<Foreca
     List.fold((acc, r) -> acc ++ forecastsUnder(r, byOwner), ownForecast(node, byOwner),
               node.reports)
 
-behavior rollupThrough : (node: RoleNode, byOwner: Map<UserId, Forecast>)
+behavior RollupThrough : (node: RoleNode, byOwner: Map<UserId, Forecast>)
         -> Forecast | MixedCurrencies | NoTeamForecast
     constructs Forecast, Amount, MixedCurrencies, NoTeamForecast
 
-let rollupThrough (node, byOwner) = {
+let RollupThrough (node, byOwner) = {
     let forecasts = forecastsUnder(node, byOwner)
     guard Bool.not(List.isEmpty(forecasts)) else NoTeamForecast { manager = node.holder }
     let currencies = Set.fromList(List.map(.currency, forecasts))
@@ -920,7 +920,7 @@ let acmeOrg = RoleNode { role = RoleName("Manager"), holder = UserId("u-mgr"), r
     [ RoleNode { role = RoleName("Rep"), holder = UserId("u-rep"), reports = [] }
     , RoleNode { role = RoleName("Rep"), holder = UserId("u-rep2"), reports = [] } ] }
 
-example rollupThrough
+example RollupThrough
     | "a manager's number is the subtree's numbers, and the same quarter adds rather than replaces" :
         (acmeOrg,
             [ (UserId("u-rep"), repForecast)
@@ -951,7 +951,7 @@ example rollupThrough
         (RoleNode { role = RoleName("Rep"), holder = UserId("u-rep"), reports = [] }, [ ])
         -> NoTeamForecast { manager = UserId("u-rep") }
 
-// === topPerformers ===
+// === TopPerformers ===
 // Rank by what each owner closed. The amounts have done their work once the list is in order, so what comes
 // back is the owners — a leaderboard is an order, and publishing the figures beside the names is a different
 // decision that whoever displays it can make.
@@ -960,10 +960,10 @@ let wonByOwner (won: List<ClosedWon>): Map<UserId, Decimal> =
                                      running -> Decimal.add(running, w.wonAmount.value), acc),
               Map.empty, won)
 
-behavior topPerformers : (won: List<ClosedWon>, n: Int) -> Leaderboard
+behavior TopPerformers : (won: List<ClosedWon>, n: Int) -> Leaderboard
     constructs Leaderboard
 
-let topPerformers (won, n) = {
+let TopPerformers (won, n) = {
     let (owners, amounts) = List.unzip(List.reverse(List.sortBy(entry -> second(entry),
                                                                 Map.toList(wonByOwner(won)))))
     Leaderboard { owners = List.take(n, owners) }
@@ -974,7 +974,7 @@ let second (entry: (UserId, Decimal)): Decimal = {
     amount
 }
 
-example topPerformers
+example TopPerformers
     | "owners are ranked by what they closed in total, not by their biggest deal" :
         ([ acmeWon
          , ClosedWon { ...acmeWon, id = OpportunityId("006000000000011"), owner = UserId("u-002")

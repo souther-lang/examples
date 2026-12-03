@@ -34,41 +34,41 @@ data Withdrawn =
 data InsufficientFunds = { shortfall: Int }
 
 // --- injected outside-world behaviors (no `let`; the implementation comes from the boundary) ---
-// currentBalance is a read: it looks up the account's balance. No row means NoAccount.
-behavior currentBalance : (account: AccountNo) -> Balance | NoAccount
-// updateBalance is a write: it stores the new balance and reports the withdrawal.
-behavior updateBalance : (account: AccountNo, newBalance: Balance) -> Withdrawn
+// CurrentBalance is a read: it looks up the account's balance. No row means NoAccount.
+behavior CurrentBalance : (account: AccountNo) -> Balance | NoAccount
+// UpdateBalance is a write: it stores the new balance and reports the withdrawal.
+behavior UpdateBalance : (account: AccountNo, newBalance: Balance) -> Withdrawn
     constructs Withdrawn
 
-// --- withdraw: read -> check -> write ---
+// --- Withdraw: read -> check -> write ---
 // Read the current balance; if there is no account, pass it through; otherwise check the balance.
 // If it is short, return InsufficientFunds; if it is enough, write Balance(current - amount). The
 // value >= 0 of that construction is guaranteed by the guard just above it.
-behavior withdraw : (request: WithdrawRequest) -> Withdrawn | InsufficientFunds | NoAccount
-    depends on currentBalance, updateBalance
+behavior Withdraw : (request: WithdrawRequest) -> Withdrawn | InsufficientFunds | NoAccount
+    depends on CurrentBalance, UpdateBalance
 
-let withdraw (request, currentBalance, updateBalance) =
-    match currentBalance(request.account) with
+let Withdraw (request, CurrentBalance, UpdateBalance) =
+    match CurrentBalance(request.account) with
         | NoAccount          -> NoAccount
         | Balance as current -> {
             guard current.value >= request.amount.value
                 else InsufficientFunds { shortfall = request.amount.value - current.value }
-            updateBalance(request.account, Balance(current.value - request.amount.value))
+            UpdateBalance(request.account, Balance(current.value - request.amount.value))
           }
 
 // --- fake + example: check the balance branches with no DB ---
-fake currentBalance
+fake CurrentBalance
     | (AccountNo("acc-1")) -> Balance(1000)
     | (AccountNo("acc-empty")) -> NoAccount
     | _ -> Balance(0)
 
-fake updateBalance
+fake UpdateBalance
     | (AccountNo("acc-1"), Balance(700)) -> Withdrawn { account = AccountNo("acc-1"), newBalance = Balance(700) }
     | (AccountNo("x"), Balance(0)) -> Withdrawn { account = AccountNo("x"), newBalance = Balance(0) }
     | (AccountNo("x"), Balance(1)) -> Withdrawn { account = AccountNo("x"), newBalance = Balance(1) }
     | _ -> Withdrawn { account = AccountNo("acc-1"), newBalance = Balance(0) }
 
-example withdraw
+example Withdraw
     | "writes the new balance when funds are enough" :
         (WithdrawRequest { account = AccountNo("acc-1"), amount = Amount(300) })
             -> Withdrawn { account = AccountNo("acc-1"), newBalance = Balance(700) }
@@ -84,7 +84,7 @@ example withdraw
 
 // The write is injected, so these rows pin what the fake above answers; they are here because a
 // balance of zero and a balance above it are the two ends the invariant on Balance draws.
-example updateBalance
+example UpdateBalance
     | "a balance of zero is stored as zero" :
         (AccountNo("x"), Balance(0))
             -> Withdrawn { account = AccountNo("x"), newBalance = Balance(0) }
@@ -92,8 +92,8 @@ example updateBalance
         (AccountNo("x"), Balance(1))
             -> Withdrawn { account = AccountNo("x"), newBalance = Balance(1) }
 
-// The read is injected too. Its two answers are the two arms `withdraw` matches on.
-example currentBalance
+// The read is injected too. Its two answers are the two arms `Withdraw` matches on.
+example CurrentBalance
     | "an account with money answers its balance" :
         (AccountNo("acc-1")) -> Balance(1000)
     | "an account that does not exist answers NoAccount" :

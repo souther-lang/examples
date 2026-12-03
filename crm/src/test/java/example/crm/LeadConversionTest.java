@@ -32,10 +32,10 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
  * <p>The load-bearing checks are that the contact's reach is the lead's reach unchanged — conversion
  * carries the address rather than rebuilding it, so the format rule cannot drift between the two sides —
  * and that a blocked conversion reports both of its reasons rather than the first. What is deliberately
- * absent is a second-conversion test: {@code convertLead} takes a {@code QualifiedLead} and returns a
+ * absent is a second-conversion test: {@code ConvertLead} takes a {@code QualifiedLead} and returns a
  * {@code ConvertedLead}, so converting twice is not a call that compiles. There is nothing to assert.
  *
- * <p>The injected {@code findAccountByDomain} is bound here from plain Java with no framework, which is
+ * <p>The injected {@code FindAccountByDomain} is bound here from plain Java with no framework, which is
  * all an injected behavior needs. Its rule was already pinned at compile time by {@code fake} +
  * {@code example} in crm.sou; what this adds is the path a real implementation takes — success through
  * the generated decoder, failure through the inherited factory.
@@ -112,7 +112,7 @@ class LeadConversionTest {
     @Test
     void conversionCrossesTheSeamAsOneOperation() {
         // The CRM-to-SFA seam. crm builds the account and the contact, example.pipeline builds the
-        // opportunity, and convertAndOpen is the one behavior that does both — so a conversion that
+        // opportunity, and ConvertAndOpen is the one behavior that does both — so a conversion that
         // made two of the three is not a state this boundary can reach. It is a body rather than a
         // `>->` because a composition would carry crm's departed case into a union pipeline declares,
         // which the compiler refuses; the body answers that case with pipeline's own instead.
@@ -154,10 +154,10 @@ class LeadConversionTest {
     }
 
     /**
-     * What the boundary wires. {@code convertAndOpen} calls {@code convertLead} by name — it requires
-     * nothing — and receives {@code openFromLead}, which does. A composition builds its stages and their
+     * What the boundary wires. {@code ConvertAndOpen} calls {@code ConvertLead} by name — it requires
+     * nothing — and receives {@code OpenFromLead}, which does. A composition builds its stages and their
      * requirements accumulate into it; a caller receives what it calls, so one OpenFromLead is bound here
-     * rather than the {@code nextOpportunityId} it rests on.
+     * rather than the {@code NextOpportunityId} it rests on.
      */
     private static ConvertAndOpen conversion() {
         return ConvertAndOpen.bind(OpenFromLead.bind(new SequentialOpportunityIds()));

@@ -77,7 +77,7 @@ class PaySlipBoundaryTest {
      * of dependants — the column of the published monthly table — and the amount it answers with is built
      * through {@code Yen}'s decoder, because an implementation is not granted a constructor.
      *
-     * <p>{@code taxableAmount} answers {@code Yen | DeductionsExceedGross}, and {@code Yen} belongs to
+     * <p>{@code TaxableAmount} answers {@code Yen | DeductionsExceedGross}, and {@code Yen} belongs to
      * {@code example.employee}, so a class this module emitted cannot be given the union's interface.
      * It arrives as {@code YenCase} — the bridge case {@code example.payroll} emits — while the failure
      * this module declares arrives as itself. Both are permitted, so the {@code switch} needs no

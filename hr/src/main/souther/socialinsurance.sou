@@ -72,25 +72,25 @@ module example.socialinsurance exposing (
     shortTimeWageFloor,
     specifiedOfficeFloor,
     monthOf,
-    judgeCoverage,
-    acquireCoverage,
-    loseCoverage,
+    JudgeCoverage,
+    AcquireCoverage,
+    LoseCoverage,
     LossBeforeAcquisition,
-    finalContributionMonth,
-    decideRegularly,
+    FinalContributionMonth,
+    DecideRegularly,
     NoPayableMonth,
-    judgeOccasionalRevision,
+    JudgeOccasionalRevision,
     RevisionBlockReason,
     FixedWageUnchanged,
     PaidDaysBelowSeventeen,
     GradeDifferenceBelowTwo,
     RevisionNotRequired,
-    applyDecision,
-    judgeLongTermCareCategory,
-    judgePremiumExemption,
-    computePremium,
-    contributionRatesOf,
-    premiumFor
+    ApplyDecision,
+    JudgeLongTermCareCategory,
+    JudgePremiumExemption,
+    ComputePremium,
+    ContributionRatesOf,
+    PremiumFor
 )
 
 import example.employee (
@@ -278,7 +278,7 @@ let shortTimeBlockers (terms: EmploymentTerms, remuneration: MonthlyRemuneration
 
 let scopeFor (age: Int): InsuranceScope = if age >= 70 then HealthOnly else HealthAndPension
 
-behavior judgeCoverage : (
+behavior JudgeCoverage : (
     terms:         EmploymentTerms,
     remuneration:  MonthlyRemuneration,
     office:        Office,
@@ -293,7 +293,7 @@ behavior judgeCoverage : (
 // conditions are asked only of somebody the three-quarters rule already turned away, which is what makes
 // their reasons the right ones to report — telling a full-time employee their wage is under 88,000 would
 // be answering a question nobody asked.
-let judgeCoverage (terms, remuneration, office, standardWeekly, birthday, on) = {
+let JudgeCoverage (terms, remuneration, office, standardWeekly, birthday, on) = {
     let age = attainedAgeOn(birthday, on)
     if CoverageNotRequired { reasons = [ AttainedSeventyFive | age >= 75 ] } as excluded
     then excluded
@@ -347,11 +347,11 @@ let decisionFor (basis: DeterminationBasis, monthly: Yen, appliesFrom: Contribut
 // Why: on acquisition the remuneration is what the person is expected to be paid, and the grade holds
 // from the month coverage begins (健康保険法第42条). There is no window to average yet, which is exactly
 // what makes this a different determination from the other two rather than a special case of them.
-behavior acquireCoverage : (verdict: Covered, remuneration: MonthlyRemuneration, on: Date) -> Insured
+behavior AcquireCoverage : (verdict: Covered, remuneration: MonthlyRemuneration, on: Date) -> Insured
     constructs Insured, GradeDecision, GradeRow, GradeTable, HealthGrade, PensionGrade,
                ContributionMonth, Yen
 
-let acquireCoverage (verdict, remuneration, on) =
+let AcquireCoverage (verdict, remuneration, on) =
     Insured { acquiredOn = on
             , scope = verdict.scope
             , route = verdict.route
@@ -361,10 +361,10 @@ let acquireCoverage (verdict, remuneration, on) =
 // Why: coverage is lost the day *after* separation (健康保険法第36条第2号). The day of separation is
 // still a covered day, which is what makes the following rule move a whole month for one day of
 // difference.
-behavior loseCoverage : (insured: Insured, separatedOn: Date) -> CoverageLost | LossBeforeAcquisition
+behavior LoseCoverage : (insured: Insured, separatedOn: Date) -> CoverageLost | LossBeforeAcquisition
     constructs CoverageLost
 
-let loseCoverage (insured, separatedOn) = {
+let LoseCoverage (insured, separatedOn) = {
     guard Date.daysBetween(insured.acquiredOn, separatedOn) >= 0 else LossBeforeAcquisition
     CoverageLost { acquiredOn = insured.acquiredOn, lostOn = Date.addDays(1, separatedOn) }
 }
@@ -374,10 +374,10 @@ let loseCoverage (insured, separatedOn) = {
 // leaving on 31 March loses it on 1 April, so March is. One day of difference is one month of premium
 // for both the employee and the employer, and it is the single most argued-about line in Japanese
 // payroll.
-behavior finalContributionMonth : (coverage: CoverageLost) -> ContributionMonth
+behavior FinalContributionMonth : (coverage: CoverageLost) -> ContributionMonth
     constructs ContributionMonth
 
-let finalContributionMonth (coverage) = monthOf(Date.addMonths(0 - 1, coverage.lostOn))
+let FinalContributionMonth (coverage) = monthOf(Date.addMonths(0 - 1, coverage.lostOn))
 
 // === The three-month window ===
 
@@ -419,11 +419,11 @@ let averageRemuneration (records: List<MonthlyPayRecord>): Yen =
 // August (健康保険法第41条). Months under 17 paid base days are left out of the average; a person for
 // whom none of the three counts is determined by the insurer on other evidence, which is a case rather
 // than a computation this module can make.
-behavior decideRegularly : (window: ThreeMonthWindow) -> GradeDecision | NoPayableMonth
+behavior DecideRegularly : (window: ThreeMonthWindow) -> GradeDecision | NoPayableMonth
     constructs GradeDecision, GradeRow, GradeTable, HealthGrade, PensionGrade, ContributionMonth,
                Yen
 
-let decideRegularly (window) = {
+let DecideRegularly (window) = {
     let payable = payableMonths(window)
     guard List.length(payable) >= 1 else NoPayableMonth
     // September of the same year, reached by counting months from April rather than by writing a date —
@@ -460,7 +460,7 @@ let revisionBlockers (current: GradeDecision, previousFixedWage: Yen, w: ThreeMo
 
 let fixedWageOf (w: ThreeMonthWindow): Yen = fixedRemuneration(w.first.remuneration)
 
-behavior judgeOccasionalRevision : (
+behavior JudgeOccasionalRevision : (
     current:           GradeDecision,
     previousFixedWage: Yen,
     window:            ThreeMonthWindow
@@ -468,7 +468,7 @@ behavior judgeOccasionalRevision : (
     constructs GradeDecision, GradeRow, GradeTable, HealthGrade, PensionGrade, ContributionMonth,
                Yen, RevisionNotRequired, PaidDaysBelowSeventeen, GradeDifferenceBelowTwo
 
-let judgeOccasionalRevision (current, previousFixedWage, window) = {
+let JudgeOccasionalRevision (current, previousFixedWage, window) = {
     let average = averageRemuneration(monthsOf(window))
     let computed = gradeRowFor(average).grade
     if RevisionNotRequired
@@ -483,10 +483,10 @@ let judgeOccasionalRevision (current, previousFixedWage, window) = {
 // Deciding a grade and applying it are two operations, because they answer two questions: what the grade
 // should be, and what the record becomes. A notification is filed off the first and the payroll reads
 // the second.
-behavior applyDecision : (insured: Insured, decision: GradeDecision) -> Insured
+behavior ApplyDecision : (insured: Insured, decision: GradeDecision) -> Insured
     constructs Insured
 
-let applyDecision (insured, decision) = Insured { ...insured, decision = decision }
+let ApplyDecision (insured, decision) = Insured { ...insured, decision = decision }
 
 // === Long-term care and exemption ===
 
@@ -496,10 +496,10 @@ let applyDecision (insured, decision) = Insured { ...insured, decision = decisio
 // starts paying a month earlier than their birthday suggests.
 data LongTermCareStatus = LongTermCareInsured | OutsideLongTermCare
 
-behavior judgeLongTermCareCategory : (birthday: Date, on: Date)
+behavior JudgeLongTermCareCategory : (birthday: Date, on: Date)
         -> LongTermCareInsured | OutsideLongTermCare
 
-let judgeLongTermCareCategory (birthday, on) = {
+let JudgeLongTermCareCategory (birthday, on) = {
     let age = attainedAgeOn(birthday, on)
     if age >= 40 && age < 65 then LongTermCareInsured else OutsideLongTermCare
 }
@@ -510,9 +510,9 @@ let judgeLongTermCareCategory (birthday, on) = {
 // unpaid sick leave still owes a premium their pay slip has nothing to deduct it from.
 data PremiumLiability = PremiumExempt | PremiumDue
 
-behavior judgePremiumExemption : (employee: ActiveEmployee) -> PremiumExempt | PremiumDue
+behavior JudgePremiumExemption : (employee: ActiveEmployee) -> PremiumExempt | PremiumDue
 
-let judgePremiumExemption (employee) =
+let JudgePremiumExemption (employee) =
     match employee with
         | Employed -> PremiumDue
         | OnLeave as l ->
@@ -546,7 +546,7 @@ let noShare = PremiumShare { employee = Yen(0), employer = Yen(0) }
 // Why the scope is read here: somebody between 70 and 75 is covered by health insurance and not by
 // pension, so their pension share is nothing — not a rate of zero, which would be a rate somebody could
 // change.
-behavior computePremium : (
+behavior ComputePremium : (
     standard: Yen,
     scope:    InsuranceScope,
     care:     LongTermCareStatus,
@@ -554,7 +554,7 @@ behavior computePremium : (
 ) -> Premium
     constructs Premium, PremiumShare, Yen
 
-let computePremium (standard, scope, care, rates) =
+let ComputePremium (standard, scope, care, rates) =
     Premium
         { health = shareOf(standard, rates.health)
         , longTermCare = match care with
@@ -569,20 +569,20 @@ let computePremium (standard, scope, care, rates) =
 // revised every March, and only the pension rate is fixed in the statute. So the table is read rather
 // than written down, and the reading is an injected behavior with the prefecture and the date as its two
 // arguments.
-behavior contributionRatesOf : (prefecture: PrefectureCode, on: Date) -> ContributionRates
+behavior ContributionRatesOf : (prefecture: PrefectureCode, on: Date) -> ContributionRates
     constructs ContributionRates
 
-behavior premiumFor : (
+behavior PremiumFor : (
     standard:   Yen,
     scope:      InsuranceScope,
     care:       LongTermCareStatus,
     prefecture: PrefectureCode,
     on:         Date
 ) -> Premium
-    depends on contributionRatesOf
+    depends on ContributionRatesOf
 
-let premiumFor (standard, scope, care, prefecture, on, contributionRatesOf) =
-    computePremium(standard, scope, care, contributionRatesOf(prefecture, on))
+let PremiumFor (standard, scope, care, prefecture, on, ContributionRatesOf) =
+    ComputePremium(standard, scope, care, ContributionRatesOf(prefecture, on))
 
 // === The office and the people the rows are about ===
 
@@ -630,7 +630,7 @@ let pay110k = MonthlyRemuneration
     , variableAllowances = Yen(0)
     }
 
-example judgeCoverage
+example JudgeCoverage
     | "forty hours against an ordinary forty is three quarters and more" :
         (fullTimeTerms, pay300k, tokyoOffice, ordinaryWeek, Date("1990-04-01"), Date("2026-07-01"))
         -> Covered { route = RegularRoute, scope = HealthAndPension }
@@ -1129,7 +1129,7 @@ example judgeCoverage
         -> Covered { route = RegularRoute, scope = HealthOnly }
 
 // The pair a day apart. Both people worked the same March; one of them pays for it.
-example finalContributionMonth
+example FinalContributionMonth
     | "leaving on the thirtieth loses coverage on the thirty-first, so March is not collected" :
         (CoverageLost { acquiredOn = Date("2020-04-01"), lostOn = Date("2026-03-31") })
         -> ContributionMonth(Date("2026-02-01"))
@@ -1174,7 +1174,7 @@ let windowShortInJune (pay: MonthlyRemuneration, june: MonthlyRemuneration): Thr
     ThreeMonthWindow { ...even, third = MonthlyPayRecord { ...even.third, remuneration = june } }
 }
 
-example decideRegularly
+example DecideRegularly
     | "three months of 300,000 grade at 300,000, and it holds from September" :
         (regularWindow)
         -> GradeDecision { basis = RegularDetermination
@@ -1545,7 +1545,7 @@ let overtimeWindow = ThreeMonthWindow
                                , remuneration = MonthlyRemuneration { ...pay300k, variableAllowances = Yen(60000) } }
     }
 
-example judgeOccasionalRevision
+example JudgeOccasionalRevision
     | "a 60,000-yen raise moves the grade two steps and revises from the fourth month" :
         (currentGrade22, Yen(300000), raisedWindow)
         -> GradeDecision { basis = OccasionalRevision
@@ -1909,7 +1909,7 @@ example judgeOccasionalRevision
         (currentGrade22, Yen(300000), windowShortInJune(MonthlyRemuneration { ...nothingPaid, excludedAllowances = Yen(1355000) }, MonthlyRemuneration { ...nothingPaid, excludedAllowances = Yen(1354999) }))
         -> GradeDecision { basis = OccasionalRevision, standard = Yen(1330000), health = HealthGrade(49), pension = PensionGrade(32), appliesFrom = ContributionMonth(Date("2026-07-01")) }
 
-fake contributionRatesOf
+fake ContributionRatesOf
     | (PrefectureCode("13"), Date("2026-07-01"))
         -> ContributionRates { health = ContributionRate(0.0991m)
                              , longTermCare = ContributionRate(0.0159m)
@@ -1920,7 +1920,7 @@ fake contributionRatesOf
                              , pension = ContributionRate(0.183m)
                              }
 
-example premiumFor
+example PremiumFor
     | "the halves of a 10,901-yen health premium are 5,450 and 5,451, and the 50-sen rule is why" :
         (Yen(110000), HealthAndPension, LongTermCareInsured, PrefectureCode("13"), Date("2026-07-01"))
         -> Premium { health = PremiumShare { employee = Yen(5450), employer = Yen(5451) }
@@ -2006,7 +2006,7 @@ let employedExecutive = Employed
     , hiredOn = Date("2015-04-01")
     }
 
-example acquireCoverage
+example AcquireCoverage
     | "an ordinary full-timer on 300,000 is in grade 22, which holds from the month of acquisition" :
         (Covered { route = RegularRoute, scope = HealthAndPension }, pay300k, Date("2026-04-01"))
         -> Insured { acquiredOn = Date("2026-04-01"), scope = HealthAndPension, route = RegularRoute, decision = GradeDecision { basis = OnAcquisition, standard = Yen(300000), health = HealthGrade(22), pension = PensionGrade(19), appliesFrom = ContributionMonth(Date("2026-04-01")) } }
@@ -3406,7 +3406,7 @@ example acquireCoverage
         (Covered { route = RegularRoute, scope = HealthAndPension }, MonthlyRemuneration { baseSalary = Yen(0), scheduledAllowances = Yen(0), commutingAllowance = Yen(0), excludedAllowances = Yen(1355000), variableAllowances = Yen(0) }, Date("2000-01-01"))
         -> Insured { acquiredOn = Date("2000-01-01"), scope = HealthAndPension, route = RegularRoute, decision = GradeDecision { basis = OnAcquisition, standard = Yen(1390000), health = HealthGrade(50), pension = PensionGrade(32), appliesFrom = ContributionMonth(Date("2000-01-01")) } }
 
-example loseCoverage
+example LoseCoverage
     | "a grade decided on regular determination loses coverage the day after the separation" :
         (insuredFullTime, Date("2026-03-31"))
         -> CoverageLost { acquiredOn = Date("2020-04-01"), lostOn = Date("2026-04-01") }
@@ -3436,7 +3436,7 @@ example loseCoverage
         (Insured { ...insuredFullTime, decision = GradeDecision { ...currentGrade22, standard = Yen(1390000), health = HealthGrade(50), pension = PensionGrade(32) } }, Date("2026-08-30"))
         -> CoverageLost { acquiredOn = Date("2020-04-01"), lostOn = Date("2026-08-31") }
 
-example applyDecision
+example ApplyDecision
     | "a decision from the regular determination replaces the grade and keeps the rest of the record" :
         (insuredFullTime, currentGrade22)
         -> Insured { ...insuredFullTime, decision = currentGrade22 }
@@ -3465,7 +3465,7 @@ example applyDecision
         (Insured { ...insuredFullTime, decision = GradeDecision { ...currentGrade22, basis = OccasionalRevision } }, currentGrade22)
         -> Insured { ...insuredRevised, decision = currentGrade22 }
 
-example judgeLongTermCareCategory
+example JudgeLongTermCareCategory
     | "somebody of thirty-six is outside long-term care" :
         (Date("1990-04-01"), Date("2026-07-01")) -> OutsideLongTermCare
     | "somebody of fifty-one is insured" :
@@ -3523,7 +3523,7 @@ example judgeLongTermCareCategory
     | (Date("2026-02-02"), Date("2092-01-01")) -> OutsideLongTermCare
     | (Date("1999-02-02"), Date("2065-01-01")) -> OutsideLongTermCare
 
-example judgePremiumExemption
+example JudgePremiumExemption
     | "a full-timer at work owes the premium" :
         (employedFullTime) -> PremiumDue
     | "a contract employee at work owes it" :
@@ -3541,7 +3541,7 @@ example judgePremiumExemption
     | "caregiver leave exempts nothing" :
         (OnLeave { ...employedExecutive, leave = CaregiverLeave, leaveFrom = Date("2026-01-01") }) -> PremiumDue
 
-example computePremium
+example ComputePremium
     | "on 300,000 all three premiums are split evenly" :
         (Yen(300000), HealthAndPension, LongTermCareInsured, ratesTokyo)
         -> Premium { health = PremiumShare { employee = Yen(14865), employer = Yen(14865) }, longTermCare = PremiumShare { employee = Yen(2385), employer = Yen(2385) }, pension = PremiumShare { employee = Yen(27450), employer = Yen(27450) } }

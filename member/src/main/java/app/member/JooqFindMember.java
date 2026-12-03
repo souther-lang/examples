@@ -1,5 +1,5 @@
-// findMember の実装は生成パッケージの外（アプリ側 app.member）に置ける。
-// ドメインの失敗ケース（会員なし / 保存データ不正）は、生成された抽象基底 findMember が持つ
+// FindMember の実装は生成パッケージの外（アプリ側 app.member）に置ける。
+// ドメインの失敗ケース（会員なし / 保存データ不正）は、生成された抽象基底 FindMember が持つ
 // protected ファクトリ経由でだけ構築する（spec 2.1 / 13.3）。data のコンストラクタは非公開の
 // ままなので、この behavior が宣言した出力ケース以外は作れない——`new` の抜け道は無い。
 package app.member;
@@ -22,7 +22,7 @@ import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.table;
 
 /**
- * required behavior {@code findMember} の jOOQ 実装。生成された抽象基底 {@code findMember}
+ * required behavior {@code FindMember} の jOOQ 実装。生成された抽象基底 {@code FindMember}
  * （{@code Behavior} を継承）を extends する。入力は {@code 会員ID}、出力はドメインの帰結の直和
  * {@code 会員 | 会員なし | 保存データ不正} のいずれかのケース値。
  *
@@ -44,7 +44,7 @@ public final class JooqFindMember extends FindMember {
 
     @Override
     public FindMemberResult apply(会員ID id) {
-        // findMemberResult は生成された sealed interface（spec 19.8）で、宣言した3ケースを permits する。
+        // FindMemberResult は生成された sealed interface（spec 19.8）で、宣言した3ケースを permits する。
         // 値を data の外へ取り出すのは encoder を通す（spec 8.5）。会員ID は newtype なので
         // encoder() は Encoder<会員ID, String>、encode は裸の String を返す（キャスト不要）。
         String idStr = 会員ID.encoder().encode(id);

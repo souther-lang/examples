@@ -8,7 +8,7 @@
 // controller only ever passes the business input.
 //
 // The autoconfig DSLContext goes through a TransactionAwareDataSourceProxy, so the read and the write of
-// one attachLabel call use the connection Spring bound to the request's transaction.
+// one AttachLabel call use the connection Spring bound to the request's transaction.
 package app.issuetracker.web
 
 import app.issuetracker.JooqCreateIssue

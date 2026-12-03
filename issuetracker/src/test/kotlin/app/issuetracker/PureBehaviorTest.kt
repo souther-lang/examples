@@ -33,7 +33,7 @@ class PureBehaviorTest {
     }
 
     @Test
-    fun `countByLabel counts each label across the board`() {
+    fun `CountByLabel counts each label across the board`() {
         val board = board(
             issueMap("i-1", "crash on save", listOf("bug", "ui")),
             issueMap("i-2", "typo", listOf("bug")),
@@ -45,7 +45,7 @@ class PureBehaviorTest {
     }
 
     @Test
-    fun `groupByAssignee buckets the issue ids under each assignee`() {
+    fun `GroupByAssignee buckets the issue ids under each assignee`() {
         val board = board(
             issueMap("i-1", "crash on save", listOf("bug"), assignee = "kawasima"),
             issueMap("i-2", "typo", listOf("ui"), assignee = "aoyagi"),
@@ -63,7 +63,7 @@ class PureBehaviorTest {
     }
 
     @Test
-    fun `sharedLabels is the intersection of the two label sets`() {
+    fun `SharedLabels is the intersection of the two label sets`() {
         val shared = SharedLabels.of().apply(
             issue("i-1", "a", listOf("bug", "ui")),
             issue("i-2", "b", listOf("ui", "docs")),
@@ -73,7 +73,7 @@ class PureBehaviorTest {
     }
 
     @Test
-    fun `assigneeOf opens Some and takes the None arm when unassigned`() {
+    fun `AssigneeOf opens Some and takes the None arm when unassigned`() {
         val assigned = assertInstanceOf(
             Assigned::class.java,
             AssigneeOf.of().apply(issue("i-1", "a", listOf("bug"), assignee = "kawasima")),

@@ -1,6 +1,6 @@
 -- The RealWorld schema. Nothing here is a domain rule: the invariants live in the .sou modules, and
 -- a column width is only what the store will hold. The uniqueness of an email is the exception — the
--- domain states it too (registerUser answers EmailTaken), and the constraint is what stops two
+-- domain states it too (RegisterUser answers EmailTaken), and the constraint is what stops two
 -- concurrent registrations from both passing that check.
 
 CREATE TABLE users (

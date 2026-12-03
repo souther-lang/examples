@@ -1,5 +1,5 @@
 (ns account.service-test
-  "The Pedestal boundary: HTTP -> decode WithdrawRequest -> run withdraw in one transaction -> fold
+  "The Pedestal boundary: HTTP -> decode WithdrawRequest -> run Withdraw in one transaction -> fold
    the sealed output cases (Withdrawn / InsufficientFunds / NoAccount) to status + JSON. A decode
    failure (e.g. a negative amount) is the boundary's own 400."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]

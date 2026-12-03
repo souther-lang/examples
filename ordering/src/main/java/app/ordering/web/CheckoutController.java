@@ -1,12 +1,12 @@
-// The HTTP boundary for checkout. The flow is HTTP -> decode -> quote (example.cart) -> for a priced
-// cart, place (example.ordering) inside a transaction -> match the output case -> encode / HTTP
+// The HTTP boundary for checkout. The flow is HTTP -> decode -> Quote (example.cart) -> for a priced
+// cart, Place (example.ordering) inside a transaction -> match the output case -> encode / HTTP
 // status. The controller cannot construct data (constructors are not public); all it does is run the
 // input through a decoder and fold the output cases into encode / status / rollback — that is what a
 // boundary is (spec 8.5, 2.1). Transaction control lives here.
 //
-// This is also where the two modules are composed. cart's quote and ordering's place have different
-// failure vocabularies and each keeps its own single-module sealed output, so the boundary runs quote
-// first and, only for a priced cart, runs place — an anti-corruption seam between two bounded
+// This is also where the two modules are composed. cart's Quote and ordering's Place have different
+// failure vocabularies and each keeps its own single-module sealed output, so the boundary runs Quote
+// first and, only for a priced cart, runs Place — an anti-corruption seam between two bounded
 // contexts, which is the honest place for cross-context orchestration.
 package app.ordering.web;
 
@@ -38,8 +38,8 @@ import java.util.Map;
 /**
  * {@code POST /checkout}. The body is a cart {@code {"open": true, "items": [{"sku": "...",
  * "quantity": n, "unitPrice": m}, ...]}}. It is decoded by {@code Cart.decoder()} (which re-checks
- * invariants — an empty {@code sku} is rejected here), priced by quote, and — for a priced cart —
- * recorded and reserved by place inside one transaction.
+ * invariants — an empty {@code sku} is rejected here), priced by Quote, and — for a priced cart —
+ * recorded and reserved by Place inside one transaction.
  *
  * <p>Rollback happens two ways. A <b>domain failure</b> (out of stock) arrives as a case value, and
  * its case calls {@code setRollbackOnly()} to undo the recorded rows and any earlier line's
@@ -74,7 +74,7 @@ public final class CheckoutController {
                     "error", "invalid_cart",
                     "issues", issues.asList().stream().map(CheckoutController::describe).toList()));
 
-            // Decode success: price the cart (pure, no DB), then branch on quote's outcome.
+            // Decode success: price the cart (pure, no DB), then branch on Quote's outcome.
             case Ok<Cart>(var cart) -> switch (quote.apply(cart)) {
                 // A priced cart: record and reserve inside a transaction. A platform-failure exception
                 // passes through here; TransactionTemplate auto-rolls-back and onPlatformFailure receives it.
@@ -86,7 +86,7 @@ public final class CheckoutController {
                         yield ResponseEntity.status(409).body(Map.of("error", "out_of_stock"));
                     }
                 });
-                // quote's own failures need no DB and no transaction.
+                // Quote's own failures need no DB and no transaction.
                 case EmptyCart _ ->
                         ResponseEntity.status(422).body(Map.of("error", "empty_cart"));
                 case InvalidQuantity invalid ->

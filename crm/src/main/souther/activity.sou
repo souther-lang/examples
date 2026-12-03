@@ -51,16 +51,16 @@ module example.activity exposing (
     Coverage,
     TouchSummary,
     DayLoad,
-    touchCount,
-    lastActivityOn,
-    staleAccounts,
-    multiThreaded,
-    sharedAttendees,
-    nextStepFor,
-    dayLoadOf,
-    scheduleMeeting
+    TouchCount,
+    LastActivityOn,
+    StaleAccounts,
+    MultiThreaded,
+    SharedAttendees,
+    NextStepFor,
+    DayLoadOf,
+    ScheduleMeeting
 )
-// The import list names what this module works with. The deal its `nextStepFor` rows are stated
+// The import list names what this module works with. The deal its `NextStepFor` rows are stated
 // against is `example.pipeline`'s own value, named here rather than restated, so the types inside it
 // stay that module's business. An imported value can be spread as well as named — no row below needs to
 // vary it, but one that did would write `NegotiationReview { ...acmeInNegotiation, floorAmount = … }`
@@ -255,15 +255,15 @@ let leadWorkshop = Meeting
     , related = viaLead, startAt = DateTime("2026-07-14T16:00:00")
     , attendees = Attendees(Set.fromList([ ContactId("003000000000300") ])) }
 
-// === scheduleMeeting ===
+// === ScheduleMeeting ===
 // Two attempted constructions in one behavior, over two different kinds of newtype: a range on an Int
 // and a non-empty on a Set. Both rules are things a booking form gets wrong every day, so both are
 // cases rather than aborts — and neither rule is written here, only the case it departs by.
-behavior scheduleMeeting : (draft: MeetingDraft, minutes: Int)
+behavior ScheduleMeeting : (draft: MeetingDraft, minutes: Int)
         -> Meeting | DurationOutOfRange | NoAttendees
     constructs Meeting, DurationMinutes, Attendees
 
-let scheduleMeeting (draft, minutes) = {
+let ScheduleMeeting (draft, minutes) = {
     guard DurationMinutes(minutes) as duration else DurationOutOfRange
     guard Attendees(Set.fromList(draft.attendees)) as attendees else NoAttendees
 
@@ -278,7 +278,7 @@ let scheduleMeeting (draft, minutes) = {
 }
 
 // One draft, three durations.
-example scheduleMeeting
+example ScheduleMeeting
     | "a quarter of an hour is a meeting" :
         (discoveryDraft, 15)
         -> Meeting
@@ -314,7 +314,7 @@ example scheduleMeeting
                    , startAt = DateTime("2026-07-28T10:00:00"), minutes = DurationMinutes(45)
                    , attendees = Attendees(Set.fromList([ ContactId("003000000000100") ])) }
 
-// === touchCount: what counts as having reached somebody ===
+// === TouchCount: what counts as having reached somebody ===
 // A dialled number that rang out is not a touch, and an email nobody opened is not one either. The rule is
 // two levels down for calls, which is why CallOutcome is its own sum: "connected" is a fact about the call,
 // not about the task.
@@ -343,10 +343,10 @@ let isMeeting (a: Activity): Bool =
         | EmailTask -> false
         | Meeting   -> true
 
-behavior touchCount : (activities: List<Activity>) -> TouchSummary
+behavior TouchCount : (activities: List<Activity>) -> TouchSummary
     constructs TouchSummary
 
-let touchCount (activities) = {
+let TouchCount (activities) = {
     let calls    = List.length(List.filter(a -> isConnectedCall(a), activities))
     let emails   = List.length(List.filter(a -> isOpenedEmail(a), activities))
     let meetings = List.length(List.filter(a -> isMeeting(a), activities))
@@ -357,7 +357,7 @@ let touchCount (activities) = {
                  }
 }
 
-// === lastActivityOn: recency ===
+// === LastActivityOn: recency ===
 // The date of an activity depends on which kind it is, and a meeting's is a DateTime that has to come down
 // to a Date before it can be compared with the others. That conversion happening in one place is the whole
 // benefit of the three kinds being three cases.
@@ -367,10 +367,10 @@ let dateOf (a: Activity): Date =
         | EmailTask { sentOn } -> sentOn
         | Meeting { startAt }  -> DateTime.toDate(startAt)
 
-behavior lastActivityOn : (activities: List<Activity>, today: Date) -> Recency | NeverTouched
+behavior LastActivityOn : (activities: List<Activity>, today: Date) -> Recency | NeverTouched
     constructs Recency
 
-let lastActivityOn (activities, today) = {
+let LastActivityOn (activities, today) = {
     guard List.length(activities) >= 1 else NeverTouched
     // The guard has already made the empty case impossible, but List.max answers with an optional and the
     // match still has to state both arms: a guard cannot inform what an Option-returning call knows. The
@@ -381,7 +381,7 @@ let lastActivityOn (activities, today) = {
         | None      -> unreachable "the guard has made the list non-empty, so its maximum is a value"
 }
 
-// === staleAccounts: the freshest touch per account ===
+// === StaleAccounts: the freshest touch per account ===
 // A fold with Map.updateOrInsert, and the combining function is a minimum rather than a sum — recency is the
 // closest touch, not the total of them. The absent branch inserts this activity's own figure, which is what
 // makes the first activity of every account count.
@@ -401,10 +401,10 @@ let relatedOf (a: Activity): RelatedTo = a.related
 let accountDatesOf (a: Activity): List<(AccountId, Date)> =
     List.map(k -> (k, dateOf(a)), accountKeyOf(a))
 
-behavior staleAccounts : (activities: List<Activity>, today: Date, staleAfter: CadenceDays) -> StaleReport
+behavior StaleAccounts : (activities: List<Activity>, today: Date, staleAfter: CadenceDays) -> StaleReport
     constructs StaleReport
 
-let staleAccounts (activities, today, staleAfter) = {
+let StaleAccounts (activities, today, staleAfter) = {
     let pairs: List<(AccountId, Date)> = List.flatMap(a -> accountDatesOf(a), activities)
     let since: Map<AccountId, Int> =
         List.fold((acc, pair) -> recencyOf(acc, pair, today), Map.empty, pairs)
@@ -419,14 +419,14 @@ let recencyOf (acc: Map<AccountId, Int>, pair: (AccountId, Date), today: Date): 
     Map.updateOrInsert(accountId, days, seen -> Int.min(seen, days), acc)
 }
 
-// === multiThreaded: the coverage question ===
+// === MultiThreaded: the coverage question ===
 // A deal where we have met one person is a deal that ends when that person changes job. Counting the people
 // is a set question — two meetings with the same person are not two people — so the fold unions the
 // attendee sets and the count is the set's size.
-behavior multiThreaded : (meetings: List<Meeting>) -> Coverage
+behavior MultiThreaded : (meetings: List<Meeting>) -> Coverage
     constructs Coverage
 
-let multiThreaded (meetings) = {
+let MultiThreaded (meetings) = {
     let everyone: Set<ContactId> =
         List.fold((acc, m) -> Set.union(acc, m.attendees.value), Set.empty, meetings)
     Coverage { contacts = everyone
@@ -437,15 +437,15 @@ let multiThreaded (meetings) = {
 
 // Who was in both rooms. The one place set intersection is the question rather than a way of getting to
 // one: continuity of attendance is what a champion looks like from the outside.
-behavior sharedAttendees : (a: Meeting, b: Meeting) -> Coverage
+behavior SharedAttendees : (a: Meeting, b: Meeting) -> Coverage
     constructs Coverage
 
-let sharedAttendees (a, b) = {
+let SharedAttendees (a, b) = {
     let both: Set<ContactId> = Set.intersection(a.attendees.value, b.attendees.value)
     Coverage { contacts = both, count = Set.size(both), singleThreaded = Set.size(both) <= 1 }
 }
 
-// === nextStepFor: the playbook ===
+// === NextStepFor: the playbook ===
 // Each open stage has an exit criterion, and the next step is whatever that criterion needs. This is the one
 // behavior in the project that tells somebody what to do rather than reporting what happened, and it is
 // eight arms because there are eight open stages — a lookup table with a default would let a new stage
@@ -475,10 +475,10 @@ let actionFor (opp: OpenOpportunity): Subject =
         | ProposalPriceQuote -> Subject("Chase the quote and ask what is missing from it")
         | NegotiationReview  -> Subject("Agree the last point and put a signature date on it")
 
-behavior nextStepFor : (opp: OpenOpportunity, recency: Recency, today: Date) -> NextStep | Overdue
+behavior NextStepFor : (opp: OpenOpportunity, recency: Recency, today: Date) -> NextStep | Overdue
     constructs NextStep, Subject, CadenceDays
 
-let nextStepFor (opp, recency, today) = {
+let NextStepFor (opp, recency, today) = {
     let cadence = cadenceFor(opp)
     guard recency.daysSince <= cadence.value else Overdue
     NextStep { description = actionFor(opp)
@@ -497,10 +497,10 @@ let meetingOf (a: Activity, owner: UserId): List<Meeting> =
         | EmailTask -> []
         | Meeting as m -> if m.owner == owner then [ m ] else []
 
-behavior dayLoadOf : (activities: List<Activity>, owner: UserId) -> DayLoad
+behavior DayLoadOf : (activities: List<Activity>, owner: UserId) -> DayLoad
     constructs DayLoad
 
-let dayLoadOf (activities, owner) = {
+let DayLoadOf (activities, owner) = {
     let mine: List<Meeting> = List.flatMap(a -> meetingOf(a, owner), activities)
     let minutes: Map<Date, Int> =
         List.fold((acc, m) -> Map.updateOrInsert(DateTime.toDate(m.startAt), m.minutes.value,
@@ -513,7 +513,7 @@ let dayLoadOf (activities, owner) = {
 
 // === The rows ===
 
-example touchCount
+example TouchCount
     | "a voicemail and an unopened email are not touches; a connected call and a meeting are" :
         ([ introCall
          , CallTask { ...introCall, id = ActivityId("00T000000000002"), subject = Subject("Follow up")
@@ -529,7 +529,7 @@ example touchCount
         ([ ])
         -> TouchSummary { connectedCalls = 0, openedEmails = 0, meetings = 0, touches = 0 }
 
-example lastActivityOn
+example LastActivityOn
     | "recency is measured from the latest of the three kinds, whichever kind that is" :
         ([ introCall, workshop ], Date("2026-07-30"))
         -> Recency { lastOn = Date("2026-07-23"), daysSince = 7 }
@@ -547,7 +547,7 @@ example lastActivityOn
         ([ introCall, unopenedDeck ], Date("2026-07-30"))
         -> Recency { lastOn = Date("2026-07-22"), daysSince = 8 }
 
-example multiThreaded
+example MultiThreaded
     | "the same person in two rooms is one person" :
         ([ workshop, followUpMeeting ])
         -> Coverage { contacts = [ ContactId("003000000000100") ], count = 1, singleThreaded = true }
@@ -564,7 +564,7 @@ example multiThreaded
         ([ ])
         -> Coverage { contacts = [ ], count = 0, singleThreaded = true }
 
-example sharedAttendees
+example SharedAttendees
     | "the person in both rooms is who they have in common, and one is a single thread" :
         (workshop, followUpMeeting)
         -> Coverage { contacts = [ ContactId("003000000000100") ], count = 1, singleThreaded = true }
@@ -596,7 +596,7 @@ example sharedAttendees
                                  , ContactId("003000000000300") ]
                     , count = 3, singleThreaded = false }
 
-example staleAccounts
+example StaleAccounts
     | "an activity about a lead rolls up to no account, and recency is the freshest touch" :
         ([ CallTask { ...introCall, dueOn = Date("2026-07-01") }
          , CallTask { ...introCall, id = ActivityId("00T000000000002")
@@ -636,7 +636,7 @@ example staleAccounts
 // A step for each open stage, at the cadence that stage is worked at. The days since the last touch are
 // chosen to sit at the cadence itself for some stages, which is still on time, and one past it for others,
 // which is not.
-example nextStepFor
+example NextStepFor
     | "a deal in negotiation is worked every other day, and the step says what to do" :
         (acmeInNegotiation,
          Recency { lastOn = Date("2026-09-09"), daysSince = 1 }, Date("2026-09-10"))
@@ -839,7 +839,7 @@ example nextStepFor
 
 // The meetings of one owner, summed by day: the other owner's meeting on the same day and the calls and
 // emails are not part of the load.
-example dayLoadOf
+example DayLoadOf
     | "the owner's meetings on one day add up, and another owner's are not theirs" :
         ([ workshop
          , Meeting { ...workshop, id = ActivityId("00T000000000021"), startAt = DateTime("2026-07-23T15:00:00")

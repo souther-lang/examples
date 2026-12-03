@@ -33,13 +33,13 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Two texts about {@code slugExists} and one implementation, held to both at once.
+ * Two texts about {@code SlugExists} and one implementation, held to both at once.
  *
- * <p>{@code fake slugExists} was written so that {@code createArticle}'s rows have something to
+ * <p>{@code fake SlugExists} was written so that {@code CreateArticle}'s rows have something to
  * dispatch to. It is a statement about the real dependency all the same — that
  * {@code how-to-train-your-dragon} names no article and {@code taken} does — and until the SQL was
  * bound nothing ever checked it. ADR-0093 compares a fake with its behavior's recorded rows, and
- * {@code slugExists} had none for that comparison to reach.
+ * {@code SlugExists} had none for that comparison to reach.
  *
  * <p>So the rows in articles.sou state the same two inputs, and the two ways of asking are run here
  * side by side: {@code evaluate} adjudicates what the behavior owes and answers {@code FAILED} when
@@ -95,7 +95,7 @@ class SlugExistsDifferentialTest {
 
     /**
      * What stands in for the behavior elsewhere, held to the same SQL. Neither entry is a row of
-     * {@code slugExists}: they were written for {@code createArticle}, and running them is evidence
+     * {@code SlugExists}: they were written for {@code CreateArticle}, and running them is evidence
      * about the SQL that costs nothing to obtain.
      */
     @TestFactory

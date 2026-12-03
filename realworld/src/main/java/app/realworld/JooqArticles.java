@@ -50,7 +50,7 @@ public final class JooqArticles {
     private JooqArticles() {
     }
 
-    /** slugExists: whether the slug an article's title produced already names one. */
+    /** SlugExists: whether the slug an article's title produced already names one. */
     public static final class SlugIsTaken extends SlugExists {
 
         private final DSLContext dsl;
@@ -67,7 +67,7 @@ public final class JooqArticles {
     }
 
     /**
-     * storeArticle: the article row and its tags. It serves both createArticle and updateArticle, so
+     * StoreArticle: the article row and its tags. It serves both CreateArticle and UpdateArticle, so
      * it writes whichever of the two is needed — an update that matched no row is an insert.
      */
     public static final class Store extends StoreArticle {
@@ -118,7 +118,7 @@ public final class JooqArticles {
         }
     }
 
-    /** readArticle: the article and its author, or the case that says there is no such slug. */
+    /** ReadArticle: the article and its author, or the case that says there is no such slug. */
     public static final class Read extends ReadArticle {
 
         private final DSLContext dsl;
@@ -136,7 +136,7 @@ public final class JooqArticles {
         }
     }
 
-    /** removeArticle: the article, its tags and its favorites all go. */
+    /** RemoveArticle: the article, its tags and its favorites all go. */
     public static final class Remove extends RemoveArticle {
 
         private final DSLContext dsl;
@@ -158,7 +158,7 @@ public final class JooqArticles {
         }
     }
 
-    /** readFavorited: which slugs this viewer has favorited, for a whole page at once. */
+    /** ReadFavorited: which slugs this viewer has favorited, for a whole page at once. */
     public static final class ReadFavoritedSlugs extends ReadFavorited {
 
         private final DSLContext dsl;
@@ -173,7 +173,7 @@ public final class JooqArticles {
         }
     }
 
-    /** readFavoriteCounts: how many favorites each of a page's articles has, in one query. */
+    /** ReadFavoriteCounts: how many favorites each of a page's articles has, in one query. */
     public static final class ReadCounts extends ReadFavoriteCounts {
 
         private final DSLContext dsl;
@@ -205,7 +205,7 @@ public final class JooqArticles {
     }
 
     /**
-     * readArticles: a page of summaries and how many the query matched. The body column is not
+     * ReadArticles: a page of summaries and how many the query matched. The body column is not
      * selected — that is the whole reason ArticleSummary sits beside Article — and the total is a
      * second query rather than the size of the page, because a client paging through needs the first.
      *
@@ -282,7 +282,7 @@ public final class JooqArticles {
         }
     }
 
-    /** storeFavorite: favoriting twice is favoriting once, so the row is removed before it is written. */
+    /** StoreFavorite: favoriting twice is favoriting once, so the row is removed before it is written. */
     public static final class Favorite extends StoreFavorite {
 
         private final DSLContext dsl;
@@ -304,7 +304,7 @@ public final class JooqArticles {
         }
     }
 
-    /** storeUnfavorite: unfavoriting what you never favorited removes no row and is not an error. */
+    /** StoreUnfavorite: unfavoriting what you never favorited removes no row and is not an error. */
     public static final class Unfavorite extends StoreUnfavorite {
 
         private final DSLContext dsl;
@@ -321,7 +321,7 @@ public final class JooqArticles {
         }
     }
 
-    /** readTags: every tag any article carries, once each. */
+    /** ReadTags: every tag any article carries, once each. */
     public static final class ReadAllTags extends ReadTags {
 
         private final DSLContext dsl;

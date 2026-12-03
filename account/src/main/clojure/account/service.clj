@@ -1,6 +1,6 @@
 (ns account.service
   "The HTTP boundary. It decodes the JSON request body into WithdrawRequest (re-checking invariants
-   -- a negative amount is rejected here), runs withdraw inside one transaction, and folds its
+   -- a negative amount is rejected here), runs Withdraw inside one transaction, and folds its
    sealed output into an HTTP status with `souther.match/case-of` (which checks at compile time that
    every case is handled, carrying Souther's match totality across the boundary). The controller
    never constructs domain data itself: input goes through the generated decoder, output through the
@@ -36,7 +36,7 @@
     (let [[tag decoded] (sd/decode (WithdrawRequest/decoder) (:json-params request))]
       (if (= tag :err)
         (json-response 400 {:error "invalid_request" :issues decoded})
-        ;; read -> check -> write is one transaction: currentBalance's SELECT and updateBalance's
+        ;; read -> check -> write is one transaction: CurrentBalance's SELECT and UpdateBalance's
         ;; UPDATE share the rebound connection, so a concurrent withdrawal cannot interleave.
         (let [out (jdbc/with-transaction [tx ds]
                     (binding [db/*conn* tx]

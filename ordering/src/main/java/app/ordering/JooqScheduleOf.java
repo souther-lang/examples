@@ -18,7 +18,7 @@ import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.table;
 
 /**
- * {@code scheduleOf}: every rate ever in force for a category, read from {@code tax_rates}. This is
+ * {@code ScheduleOf}: every rate ever in force for a category, read from {@code tax_rates}. This is
  * the only place in the project where a NUMERIC column becomes a domain value — everything else in
  * the schema is INT (yen), DATE or VARCHAR.
  *

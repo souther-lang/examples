@@ -3,7 +3,7 @@
 module example.invoicing exposing (
     Invoice,
     Line,
-    issue
+    Issue
 )
 import shared.money ( Amount, Currency )
 
@@ -17,11 +17,11 @@ data Invoice =
     , line: Line
     }
 
-behavior issue : (l: Line, c: Currency) -> Invoice
+behavior Issue : (l: Line, c: Currency) -> Invoice
     constructs Invoice
-let issue (l, c) = Invoice { currency = c, line = l }
+let Issue (l, c) = Invoice { currency = c, line = l }
 
-example issue
+example Issue
     | "一行の請求書を起こす" :
         (Line { description = "consulting", amount = Amount(1200) }, Currency("JPY"))
         -> Invoice

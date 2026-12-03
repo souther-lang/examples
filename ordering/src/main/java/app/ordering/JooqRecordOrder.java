@@ -1,6 +1,6 @@
-// The jOOQ implementation of the injected behavior recordOrder. It extends the generated abstract
+// The jOOQ implementation of the injected behavior RecordOrder. It extends the generated abstract
 // base RecordOrder (which implements Behavior<PricedCart, RecordedOrder>). Input is the priced cart
-// from example.cart's quote; output is a RecordedOrder carrying an assigned order id and the lines.
+// from example.cart's Quote; output is a RecordedOrder carrying an assigned order id and the lines.
 //
 // A platform failure (DB down) is not folded into a case — it is thrown as an exception that passes
 // straight through Souther (the language has no exceptions, but a Java binding may throw). The
@@ -24,7 +24,7 @@ import static org.jooq.impl.DSL.table;
 
 /**
  * Assigns an order id, inserts the order header and one row per line, and returns the RecordedOrder
- * the next stage (reserveStock) consumes.
+ * the next stage (ReserveStock) consumes.
  *
  * <p>Values are read through the encoder, not field access: {@code PricedCart.encoder().encode(p)}
  * returns a neutral Map (spec 6) whose {@code items} is a list of per-line maps ({@code sku} /
@@ -66,7 +66,7 @@ public final class JooqRecordOrder extends RecordOrder {
                     .execute();
         }
 
-        // recordOrder constructs RecordedOrder, OrderId, so the base hands out a typed factory for
+        // RecordOrder constructs RecordedOrder, OrderId, so the base hands out a typed factory for
         // each. Build the RecordedOrder directly from the values already in hand — the priced lines
         // are p.items() as they are — with no encode/decode round-trip. Each factory runs the type's
         // invariant through __construct (OrderId must be non-empty); a violation aborts, which here

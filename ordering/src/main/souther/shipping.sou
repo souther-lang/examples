@@ -7,7 +7,7 @@
 //     even though inventory already does. A shared vocabulary is imported by everyone that speaks
 //     it, not handed down a chain.
 //   - A behavior's output union is built from its own module's cases (E1606, ADR-0057). The failure
-//     of `planPicks` is this module's `NothingToShip`, not inventory's `InsufficientStock`, however
+//     of `PlanPicks` is this module's `NothingToShip`, not inventory's `InsufficientStock`, however
 //     alike the two read. A context that departs states its own departure.
 //   - `Date` and `DateTime` both offer `addDays`. Importing both bare would leave the name
 //     undetermined, so every temporal call here stays qualified — the same rule the standard library
@@ -34,10 +34,10 @@ module example.shipping exposing (
     ShipmentCalendar,
     NothingToShip,
     PastCutoff,
-    planPicks,
-    splitPicks,
-    dispatchWindow,
-    planCalendar
+    PlanPicks,
+    SplitPicks,
+    DispatchWindow,
+    PlanCalendar
 )
 import example.cart ( Sku, LineItem, PricedCart )
 import example.inventory ( Location )
@@ -52,7 +52,7 @@ data ShipmentId = String
 data Carrier = String
     invariant String.length(value) >= 2
 
-// === planPicks: an order becomes a walk through the warehouse ===
+// === PlanPicks: an order becomes a walk through the warehouse ===
 // A picker walks the aisles once, so the lines have to come out in shelf order. `List.sortBy` takes
 // the `Location` straight as the key: a String-backed newtype is ordered by the value it wraps
 // (ADR-0047), so nothing has to be projected to `.value` and re-wrapped first.
@@ -71,20 +71,20 @@ data PickList = { lines: List<PickLine> }
 // that could not be made; this is the different thing of having nothing to walk to (E1606 would
 // reject reusing it here anyway, and the two are not the same event). It carries no fields, so the
 // output below is its declaration (8.4 unit-data).
-behavior planPicks : (order: PricedCart, shelf: Map<Sku, Location>) -> PickList | NothingToShip
+behavior PlanPicks : (order: PricedCart, shelf: Map<Sku, Location>) -> PickList | NothingToShip
     constructs PickList, PickLine
 
 let pickLineFor (i: LineItem, shelf: Map<Sku, Location>): Option<PickLine> =
     Map.get(i.sku, shelf)
         |> Option.map(loc -> PickLine { sku = i.sku, quantity = i.quantity, location = loc })
 
-let planPicks (order, shelf) = {
+let PlanPicks (order, shelf) = {
     let pickable = filterMap(i -> pickLineFor(i, shelf), order.items)
     guard length(pickable) >= 1 else NothingToShip
     PickList { lines = List.sortBy(.location, pickable) }
 }
 
-example planPicks
+example PlanPicks
     | "the walk comes out in shelf order, not order-line order" :
         (PricedCart { items =
             [ LineItem { sku = Sku("tv"), quantity = 1, unitPrice = 200000, weightGrams = 120 }
@@ -116,8 +116,8 @@ example planPicks
             -> PickList { lines =
                 [ PickLine { sku = Sku("apple"), quantity = 2, location = Location("A-03-12") } ] }
 
-// === splitPicks: what ships today and what waits ===
-// Allocation says the order as a whole fits (inventory.allocate); a pick can still find a shelf
+// === SplitPicks: what ships today and what waits ===
+// Allocation says the order as a whole fits (inventory.Allocate); a pick can still find a shelf
 // short by the time the picker gets there. The list is split rather than failed: the covered lines
 // go out and the rest are backordered. `List.partition` gives both sides in one pass as a tuple,
 // which `let (ready, waiting) = ...` opens — a tuple lives inside a body, and what leaves is the
@@ -128,7 +128,7 @@ data SplitShipment =
     , readyUnits: Int
     }
 
-behavior splitPicks : (picks: PickList, onHand: Map<Sku, Int>) -> SplitShipment
+behavior SplitPicks : (picks: PickList, onHand: Map<Sku, Int>) -> SplitShipment
     constructs SplitShipment
 
 let coveredBy (p: PickLine, onHand: Map<Sku, Int>): Bool = {
@@ -136,7 +136,7 @@ let coveredBy (p: PickLine, onHand: Map<Sku, Int>): Bool = {
     have >= p.quantity
 }
 
-let splitPicks (picks, onHand) = {
+let SplitPicks (picks, onHand) = {
     let (ready, waiting) = List.partition(p -> coveredBy(p, onHand), picks.lines)
     SplitShipment {
         ready = ready,
@@ -145,7 +145,7 @@ let splitPicks (picks, onHand) = {
     }
 }
 
-example splitPicks
+example SplitPicks
     | "a shelf short at pick time backorders that line and ships the rest" :
         (PickList { lines =
             [ PickLine { sku = Sku("apple"), quantity = 2, location = Location("A-03-12") }
@@ -200,7 +200,7 @@ example splitPicks
                 backordered = [ PickLine { sku = Sku("x"), quantity = 1, location = Location("A-00-00") } ],
                 readyUnits = 0 }
 
-// === dispatchWindow: the carrier's cut-off, and the promise that follows from it ===
+// === DispatchWindow: the carrier's cut-off, and the promise that follows from it ===
 // An order placed before the cut-off goes out the same day; one placed after it goes out the next.
 // The cut-off is a wall-clock hour, so the comparison is between two `DateTime`s and the answer is a
 // `Date` — `DateTime.toDate` is what crosses between them. `DateTime.minutesBetween` says how much
@@ -215,11 +215,11 @@ data DispatchPlan =
     }
 data PastCutoff = { minutesPast: Int }
 
-behavior dispatchWindow : (orderedAt: DateTime, cutoff: DateTime, transitDays: Int)
+behavior DispatchWindow : (orderedAt: DateTime, cutoff: DateTime, transitDays: Int)
         -> DispatchPlan | PastCutoff
     constructs DispatchPlan, PastCutoff
 
-let dispatchWindow (orderedAt, cutoff, transitDays) = {
+let DispatchWindow (orderedAt, cutoff, transitDays) = {
     let left = DateTime.minutesBetween(orderedAt, cutoff)
     // The next day's run opens 24 hours after this one's cut-off; nothing later than that is a
     // window this behavior can plan.
@@ -234,7 +234,7 @@ let dispatchWindow (orderedAt, cutoff, transitDays) = {
     }
 }
 
-example dispatchWindow
+example DispatchWindow
     | "before the cut-off, it goes out today" :
         (DateTime("2026-07-25T09:30"), DateTime("2026-07-25T15:00"), 2)
             -> DispatchPlan { dispatchOn = Date("2026-07-25"), minutesToCutoff = 330,
@@ -259,7 +259,7 @@ example dispatchWindow
         (DateTime("2026-07-26T14:59:59"), DateTime("2026-07-25T15:00:00"), 0)
             -> DispatchPlan { dispatchOn = Date("2026-07-27"), minutesToCutoff = 0, deliverBy = Date("2026-07-27") }
 
-// === planCalendar: how many go out each day ===
+// === PlanCalendar: how many go out each day ===
 // The warehouse plans staffing from the count per dispatch day, so the output is keyed by the day
 // itself: `Map<Date, Int>`. A temporal key crosses the boundary as its ISO 8601 form — the same
 // string a `Date` field already carries — so this reaches the outside as `{"2026-07-25": 2}` and
@@ -280,10 +280,10 @@ data ShipmentCalendar =
     , busiestCount: Int
     }
 
-behavior planCalendar : (shipments: List<Shipment>) -> ShipmentCalendar
+behavior PlanCalendar : (shipments: List<Shipment>) -> ShipmentCalendar
     constructs ShipmentCalendar
 
-let planCalendar (shipments) = {
+let PlanCalendar (shipments) = {
     // The seed is the empty-map bottom, and nothing around this `let` says what it is a map of, so
     // the accumulator is annotated here. That is what a local type annotation is for: the fold's
     // step would pin the types at the call, but the binding is read before the step is.
@@ -296,7 +296,7 @@ let planCalendar (shipments) = {
     }
 }
 
-example planCalendar
+example PlanCalendar
     | "two dispatches on one day and one on the next" :
         ([ Shipment { id = ShipmentId("SH-000001"), dispatchOn = Date("2026-07-26"), units = 3 }
          , Shipment { id = ShipmentId("SH-000002"), dispatchOn = Date("2026-07-25"), units = 1 }

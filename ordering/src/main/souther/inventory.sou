@@ -1,20 +1,20 @@
 // The warehouse side of fulfilment: a third Souther module in this project, alongside example.cart
 // and example.ordering. All three .sou under src/main/souther are compiled in one processor run, so
-// this module can `import example.cart` the same way ordering does — allocate reads and reserves
+// this module can `import example.cart` the same way ordering does — Allocate reads and reserves
 // against cart's PricedCart. It is kept separate from ordering so ordering stays the order lifecycle
 // and this stays the warehouse.
 //
-// Eight behaviors — allocate, stockFrom, inspectBarcode, toEaches, toCases, putAway, baySlots,
-// checkExpiry — each checked at compile time by its `example`s. No hand-written Java drives them; the
+// Eight behaviors — Allocate, StockFrom, InspectBarcode, ToEaches, ToCases, PutAway, BaySlots,
+// CheckExpiry — each checked at compile time by its `example`s. No hand-written Java drives them; the
 // smoke test only runs one to prove the generated types decode / apply / encode.
 //
 // Two things this module says that the rest of the project does not:
 //   - **A quantity carries its unit.** `Eaches` and `Cases` both wrap `Int` and neither compares with
 //     the other — `e >= c` is a type error, not a bug found in production — so the only way from one
-//     to the other is `toEaches` / `toCases`, which name the pack size that makes the conversion true.
+//     to the other is `ToEaches` / `ToCases`, which name the pack size that makes the conversion true.
 //     cart counts units without naming the unit, which is where `.value` shows up and is the honest
 //     place for it: the unit starts at this module's edge.
-//   - **The stock on hand is derived, not held.** `stockFrom` folds the receipts, issues and counts
+//   - **The stock on hand is derived, not held.** `StockFrom` folds the receipts, issues and counts
 //     into a snapshot, so the figure and the movements cannot disagree. `account` keeps a balance and
 //     writes to it; this keeps the movements and reads the balance off them, and the two are the
 //     choice a system makes rather than a rule.
@@ -27,7 +27,7 @@
 //     this same package can still read;
 //   - what an injected Java implementation may construct — an injected behavior's `constructs` needs
 //     its types exposed or E1305 rejects it, which is why StockSnapshot is listed even though no
-//     other module imports it. readStock builds it from the outside.
+//     other module imports it. ReadStock builds it from the outside.
 module example.inventory exposing (
     Allocated,
     Location,
@@ -54,7 +54,7 @@ data Cases = Int
 data PackSize = Int
     invariant value >= 1
 
-// === allocate: read stock, index it, check every line is covered, then commit ===
+// === Allocate: read stock, index it, check every line is covered, then commit ===
 // Reads the current on-hand for the order's skus, turns the rows into a lookup map, folds "every line
 // is within stock" with `all`, and commits only if every line fits; one short line fails the whole
 // allocation. This is the "read -> aggregate check -> write" shape: member / account check a single
@@ -75,11 +75,11 @@ data StockSnapshot = { rows: List<StockLine> }
 data Allocated = { total: Int }
 
 // --- injected dependencies (Java) ---
-// readStock reads the current on-hand for the order's skus.
-behavior readStock : (order: PricedCart) -> StockSnapshot
+// ReadStock reads the current on-hand for the order's skus.
+behavior ReadStock : (order: PricedCart) -> StockSnapshot
     constructs StockSnapshot, StockLine
-// commitStock writes: decrements the stock and returns Allocated.
-behavior commitStock : (order: PricedCart) -> Allocated
+// CommitStock writes: decrements the stock and returns Allocated.
+behavior CommitStock : (order: PricedCart) -> Allocated
     constructs Allocated
 
 // The snapshot as a lookup index, built once: `List.indexBy` keys the rows by their sku into a
@@ -101,29 +101,29 @@ let allocatable (i: LineItem, stock: Map<Sku, StockLine>): Bool =
     currentStock(stock, i.sku) >= Eaches(i.quantity)
 
 // read -> index -> aggregate check -> write. The lambda passed to all captures the local index.
-behavior allocate : (order: PricedCart) -> Allocated | InsufficientStock
-    depends on readStock, commitStock
+behavior Allocate : (order: PricedCart) -> Allocated | InsufficientStock
+    depends on ReadStock, CommitStock
 
-let allocate (order, readStock, commitStock) = {
-    let stock = onHand(readStock(order))
+let Allocate (order, ReadStock, CommitStock) = {
+    let stock = onHand(ReadStock(order))
     guard all(i -> allocatable(i, stock), order.items)
         else InsufficientStock
-    commitStock(order)
+    CommitStock(order)
 }
 
-fake readStock
+fake ReadStock
     | (PricedCart { items = [ LineItem { sku = Sku("apple"), quantity = 2, unitPrice = 150, weightGrams = 120 } ], total = 300, highValue = false })
         -> StockSnapshot { rows = [ StockLine { sku = Sku("apple"), quantity = Eaches(10) } ] }
     | (PricedCart { items = [ LineItem { sku = Sku("tv"), quantity = 1, unitPrice = 200000, weightGrams = 120 } ], total = 200000, highValue = true })
         -> StockSnapshot { rows = [ StockLine { sku = Sku("tv"), quantity = Eaches(3) } ] }
     | _ -> StockSnapshot { rows = [ StockLine { sku = Sku("apple"), quantity = Eaches(1) } ] }
 
-fake commitStock
+fake CommitStock
     | (PricedCart { items = [ LineItem { sku = Sku("tv"), quantity = 1, unitPrice = 200000, weightGrams = 120 } ], total = 200000, highValue = true })
         -> Allocated { total = 200000 }
     | _ -> Allocated { total = 300 }
 
-example allocate
+example Allocate
     | "every line within stock is allocated" :
         (PricedCart { items = [ LineItem { sku = Sku("apple"), quantity = 2, unitPrice = 150, weightGrams = 120 } ], total = 300, highValue = false })
             -> Allocated { total = 300 }
@@ -134,8 +134,8 @@ example allocate
         (PricedCart { items = [ LineItem { sku = Sku("pear"), quantity = 1, unitPrice = 200, weightGrams = 250 } ], total = 200, highValue = false })
             -> InsufficientStock
 
-// === stockFrom: the snapshot is a reading of the movements, not a figure kept beside them ===
-// `readStock` above asks the outside world what the on-hand is, which is what a system with a
+// === StockFrom: the snapshot is a reading of the movements, not a figure kept beside them ===
+// `ReadStock` above asks the outside world what the on-hand is, which is what a system with a
 // quantity column does. This says where that column comes from: goods received add, goods issued
 // subtract, and a stocktake replaces — a count is somebody standing at the shelf, so it overrides the
 // running figure rather than adjusting it by a difference nobody measured.
@@ -155,7 +155,7 @@ data Movement = Receipt | Issue | Stocktake
 
 data WentNegative = { sku: Sku, shortBy: Int }
 
-behavior stockFrom : (movements: List<Movement>) -> StockSnapshot | WentNegative
+behavior StockFrom : (movements: List<Movement>) -> StockSnapshot | WentNegative
     constructs StockSnapshot, StockLine, Eaches, WentNegative
 
 let applyMovement (running: Map<Sku, Int>, movement: Movement): Map<Sku, Int> =
@@ -177,7 +177,7 @@ let figureOf (running: Map<Sku, Int>, sku: Sku): Int =
         | Some on -> on
         | None -> unreachable "the sku was read from the keys of this map"
 
-let stockFrom (movements) = {
+let StockFrom (movements) = {
     let running: Map<Sku, Int> = fold((acc, m) -> applyMovement(acc, m), Map.empty, movements)
     match firstNegative(running) with
         | Some sku -> WentNegative { sku = sku, shortBy = figureOf(running, sku) }
@@ -190,7 +190,7 @@ let stockFrom (movements) = {
 let rowsOf (running: Map<Sku, Int>): List<StockLine> =
     Map.fold((acc, sku, on) -> acc ++ [ StockLine { sku = sku, quantity = Eaches(on) } ], [], running)
 
-example stockFrom
+example StockFrom
     | "receipts add and issues take away" :
         ([ Receipt { sku = Sku("apple"), quantity = Eaches(10) }
          , Issue { sku = Sku("apple"), quantity = Eaches(4) }
@@ -215,7 +215,7 @@ example stockFrom
         ([ Receipt { sku = Sku("x"), quantity = Eaches(0) } ])
             -> StockSnapshot { rows = [ StockLine { sku = Sku("x"), quantity = Eaches(0) } ] }
 
-// === inspectBarcode: barcode read verification ===
+// === InspectBarcode: barcode read verification ===
 // On receiving, a barcode (JAN / EAN-13) is scanned. If the check digit does not match, the read is
 // rejected as a damaged or misread label and the goods are not put away. Digit count and being numeric
 // are format invariants; the check digit is a fold (an invariant cannot recurse), so it lives in the
@@ -225,7 +225,7 @@ data Barcode = String
 
 data InspectionPassed = { code: Barcode }
 
-behavior inspectBarcode : (barcode: Barcode) -> InspectionPassed | ScanError
+behavior InspectBarcode : (barcode: Barcode) -> InspectionPassed | ScanError
     constructs InspectionPassed
 
 // EAN-13 weighted sum: positions 1,3,5.. (even index from 0) weigh 1, positions 2,4,6.. (odd index)
@@ -243,18 +243,18 @@ let weightedSum (code: String) =
         |> List.mapIndexed((i, c) -> (if Int.floorMod(i, 2) == 0 then 1 else 3) * digitValue(c))
         |> List.sum
 
-let inspectBarcode (barcode) = {
+let InspectBarcode (barcode) = {
     guard Int.floorMod(weightedSum(barcode.value), 10) == 0 else ScanError
     InspectionPassed { code = barcode }
 }
 
-example inspectBarcode
+example InspectBarcode
     | "a correct barcode passes inspection" :
         (Barcode("9784873115658")) -> InspectionPassed { code = Barcode("9784873115658") }
     | "a wrong check digit is a scan error" :
         (Barcode("9784873115659")) -> ScanError
 
-// === toEaches / toCases: the two directions between the units, and the pack size that joins them ===
+// === ToEaches / ToCases: the two directions between the units, and the pack size that joins them ===
 // The warehouse ships in whole cases. Going down is always exact — a case is a pack size of units, so
 // multiplying can only land on a unit count. Going up is not: a quantity that is not a multiple of the
 // pack size leaves a remainder, and that remainder is `Eaches` and never `Cases`, which is what makes
@@ -262,31 +262,31 @@ example inspectBarcode
 //
 // There is no third direction. Adding an `Eaches` to a `Cases` is a type error, so a total over a
 // mixed pick list has to convert first, and the pack size it converted at is named at that call.
-behavior toEaches : (cases: Cases, pack: PackSize) -> Eaches
+behavior ToEaches : (cases: Cases, pack: PackSize) -> Eaches
     constructs Eaches
 
-let toEaches (cases, pack) = Eaches(cases.value * pack.value)
+let ToEaches (cases, pack) = Eaches(cases.value * pack.value)
 
 data Shippable = { cases: Cases }
 data PartialCase = { leftover: Eaches }
 
-behavior toCases : (eaches: Eaches, pack: PackSize) -> Shippable | PartialCase
+behavior ToCases : (eaches: Eaches, pack: PackSize) -> Shippable | PartialCase
     constructs Shippable, PartialCase, Cases, Eaches
 
 // The remainder is named because both lines below read it: the guard asks whether there is one, and
 // the failure case reports it.
-let toCases (eaches, pack) = {
+let ToCases (eaches, pack) = {
     let leftover = Int.floorMod(eaches.value, pack.value)
     guard leftover == 0 else PartialCase { leftover = Eaches(leftover) }
     Shippable { cases = Cases(Rational.toInt(DOWN, eaches.value / pack.value)) }
 }
 
-example toEaches
+example ToEaches
     | "two cases of twelve is twenty-four units" : (Cases(2), PackSize(12)) -> Eaches(24)
     | "no cases is no units, whatever the pack size" : (Cases(0), PackSize(12)) -> Eaches(0)
     | "a pack size of one counts a case as a unit" : (Cases(5), PackSize(1)) -> Eaches(5)
 
-example toCases
+example ToCases
     | "a multiple of the pack size ships as whole cases" :
         (Eaches(24), PackSize(12)) -> Shippable { cases = Cases(2) }
     | "a remainder is left over, and it is counted in units" :
@@ -300,7 +300,7 @@ example toCases
     | "fewer units than a case leaves all of them over" :
         (Eaches(2), PackSize(3)) -> PartialCase { leftover = Eaches(2) }
 
-// === putAway: a passed item onto a shelf location ===
+// === PutAway: a passed item onto a shelf location ===
 // A shelf location (aisle-bay-level, e.g. A-03-12). An inspected-and-passed barcode is put away to the
 // given shelf. The format is a matches invariant, so a missing digit or a typo is rejected at the
 // boundary.
@@ -308,12 +308,12 @@ data Location = String
     invariant String.matches("[A-Z]-[0-9]{2}-[0-9]{2}", value)
 data PutAwayRecord = { code: Barcode, location: Location }
 
-behavior putAway : (passed: InspectionPassed, location: Location) -> PutAwayRecord
+behavior PutAway : (passed: InspectionPassed, location: Location) -> PutAwayRecord
     constructs PutAwayRecord
 
-let putAway (passed, location) = PutAwayRecord { code = passed.code, location = location }
+let PutAway (passed, location) = PutAwayRecord { code = passed.code, location = location }
 
-example putAway
+example PutAway
     | "a passed item is put away to a shelf" :
         (InspectionPassed { code = Barcode("9784873115658") }, Location("A-03-12"))
             -> PutAwayRecord { code = Barcode("9784873115658"), location = Location("A-03-12") }
@@ -321,7 +321,7 @@ example putAway
         (InspectionPassed { code = Barcode("4901234567894") }, Location("B-01-04"))
             -> PutAwayRecord { code = Barcode("4901234567894"), location = Location("B-01-04") }
 
-// === baySlots: where an item may go, as codes this module builds itself ===
+// === BaySlots: where an item may go, as codes this module builds itself ===
 // Until now a Location could only be rejected, never produced: the shelf code arrived from outside and
 // the invariant above checked it. Deciding where to put something means naming a shelf, so the code
 // has to be assembled here. `String.padLeft` widens each number to the two digits the format wants —
@@ -332,7 +332,7 @@ example putAway
 // them. That is what it is for: a walk over positions with nothing to walk over yet.
 data BayCandidates = { locations: List<Location> }
 
-behavior baySlots : (aisle: String, bay: Int) -> BayCandidates
+behavior BaySlots : (aisle: String, bay: Int) -> BayCandidates
     constructs BayCandidates, Location
 
 let locationOf (aisle: String, bay: Int, level: Int): Location =
@@ -340,11 +340,11 @@ let locationOf (aisle: String, bay: Int, level: Int): Location =
         ++ "-" ++ String.padLeft(2, "0", String.fromInt(bay))
         ++ "-" ++ String.padLeft(2, "0", String.fromInt(level)))
 
-let baySlots (aisle, bay) =
+let BaySlots (aisle, bay) =
     BayCandidates { locations =
         List.rangeInclusive(1, 4) |> List.map(level -> locationOf(aisle, bay, level)) }
 
-example baySlots
+example BaySlots
     | "a bay offers its four levels, each a well-formed code" :
         ("A", 3)
             -> BayCandidates { locations =
@@ -354,7 +354,7 @@ example baySlots
             -> BayCandidates { locations =
                 [ Location("B-12-01"), Location("B-12-02"), Location("B-12-03"), Location("B-12-04") ] }
 
-// === checkExpiry: a lot past its best-before date is held back ===
+// === CheckExpiry: a lot past its best-before date is held back ===
 // The warehouse stores dated lots. Whether a lot may ship today is a pure calendar computation —
 // `Date.daysBetween` over the lot's best-before date — so it stays in the domain rather than becoming
 // an injected behavior; only reading *today* needs the outside world, and it arrives as an input.
@@ -367,16 +367,16 @@ data Lot =
 data Fresh = { sku: Sku }
 data Expired = { daysPast: Int }
 
-behavior checkExpiry : (lot: Lot, today: Date) -> Fresh | Expired
+behavior CheckExpiry : (lot: Lot, today: Date) -> Fresh | Expired
     constructs Fresh, Expired
 
-let checkExpiry (lot, today) = {
+let CheckExpiry (lot, today) = {
     let past = Date.daysBetween(lot.bestBefore, today)
     guard past <= 0 else Expired { daysPast = past }
     Fresh { sku = lot.sku }
 }
 
-example checkExpiry
+example CheckExpiry
     | "a lot still within date ships" :
         (Lot { sku = Sku("milk"), bestBefore = Date("2026-08-01") }, Date("2026-07-25"))
             -> Fresh { sku = Sku("milk") }
@@ -391,9 +391,9 @@ example checkExpiry
             -> Expired { daysPast = 1 }
 
 // === the contract with the stock table ===
-// readStock and commitStock are implemented outside, so these rows are what the outside world is
+// ReadStock and CommitStock are implemented outside, so these rows are what the outside world is
 // held to: what the stock table answers for an order, and what the decrement reports back.
-example readStock
+example ReadStock
     | "the on-hand of the order's sku is read as one row" :
         (PricedCart { items = [ LineItem { sku = Sku("apple"), quantity = 2, unitPrice = 150, weightGrams = 120 } ], total = 300, highValue = false })
             -> StockSnapshot { rows = [ StockLine { sku = Sku("apple"), quantity = Eaches(10) } ] }
@@ -401,7 +401,7 @@ example readStock
         (PricedCart { items = [ LineItem { sku = Sku("tv"), quantity = 1, unitPrice = 200000, weightGrams = 120 } ], total = 200000, highValue = true })
             -> StockSnapshot { rows = [ StockLine { sku = Sku("tv"), quantity = Eaches(3) } ] }
 
-example commitStock
+example CommitStock
     | "committing the order reports its total as allocated" :
         (PricedCart { items = [ LineItem { sku = Sku("apple"), quantity = 2, unitPrice = 150, weightGrams = 120 } ], total = 300, highValue = false })
             -> Allocated { total = 300 }

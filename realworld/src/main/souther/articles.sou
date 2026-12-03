@@ -22,8 +22,8 @@ module blog.articles exposing (
     NotTheAuthor,
     ArticleNotFound,
     Removed,
-    removeArticle,
-    deleteArticle,
+    RemoveArticle,
+    DeleteArticle,
     Limit,
     Offset,
     Paging,
@@ -33,18 +33,18 @@ module blog.articles exposing (
     ArticlePage,
     FavoritedSlugs,
     FavoriteCounts,
-    slugExists,
-    storeArticle,
-    createArticle,
-    updateArticle,
-    readArticles,
-    readArticle,
-    readFavorited,
-    readFavoriteCounts,
-    storeFavorite,
-    storeUnfavorite,
+    SlugExists,
+    StoreArticle,
+    CreateArticle,
+    UpdateArticle,
+    ReadArticles,
+    ReadArticle,
+    ReadFavorited,
+    ReadFavoriteCounts,
+    StoreFavorite,
+    StoreUnfavorite,
     TagList,
-    readTags
+    ReadTags
 )
 import blog.identity ( Profile, Username )
 import String ( lowercase, characters, concat, words, join )
@@ -98,7 +98,7 @@ data ArticleChange =
 // Lowercase, then every run of characters that is not a letter or a digit becomes a break, and the
 // pieces are joined with hyphens. slugText answers a String rather than a Slug because a title made
 // only of punctuation has no slug at all, and Slug's invariant would abort on it — so the emptiness
-// is discharged by a guard in createArticle and the newtype is built after it.
+// is discharged by a guard in CreateArticle and the newtype is built after it.
 let slugText (title: Title): String =
     title.value
         |> lowercase
@@ -108,22 +108,22 @@ let slugText (title: Title): String =
         |> words
         |> join("-")
 
-behavior slugExists   : (slug: Slug) -> Bool
-behavior storeArticle : (article: Article) -> Article
+behavior SlugExists   : (slug: Slug) -> Bool
+behavior StoreArticle : (article: Article) -> Article
 
 // A title with no slug in it is a domain outcome rather than an abort: the client sent something, and
 // what it sent cannot name an article.
-behavior createArticle : (draft: ArticleDraft) -> Article | SlugTaken | TitleHasNoSlug
-    depends on slugExists, storeArticle
+behavior CreateArticle : (draft: ArticleDraft) -> Article | SlugTaken | TitleHasNoSlug
+    depends on SlugExists, StoreArticle
 
-let createArticle (draft, slugExists, storeArticle) = {
+let CreateArticle (draft, SlugExists, StoreArticle) = {
     let text = slugText(draft.title)
     guard String.length(text) >= 1 else TitleHasNoSlug
 
     let slug = Slug(text)
-    guard slugExists(slug) == false else SlugTaken
+    guard SlugExists(slug) == false else SlugTaken
 
-    storeArticle(Article { slug = slug
+    StoreArticle(Article { slug = slug
                          , title = draft.title
                          , description = draft.description
                          , tagList = draft.tagList
@@ -139,13 +139,13 @@ let createArticle (draft, slugExists, storeArticle) = {
 //
 // The slug does not move when the title does. A slug is how an article is addressed, and links that
 // already point at it are not the domain's to break.
-behavior updateArticle : (article: Article, editor: Username, change: ArticleChange) -> Article | NotTheAuthor
-    depends on storeArticle
+behavior UpdateArticle : (article: Article, editor: Username, change: ArticleChange) -> Article | NotTheAuthor
+    depends on StoreArticle
 
-let updateArticle (article, editor, change, storeArticle) = {
+let UpdateArticle (article, editor, change, StoreArticle) = {
     guard editor == article.author.username else NotTheAuthor
 
-    storeArticle(Article { ...article
+    StoreArticle(Article { ...article
                          , title = changedTitle(change, article.title)
                          , description = changedDescription(change, article.description)
                          , body = changedBody(change, article.body)
@@ -170,14 +170,14 @@ let changedBody (change: ArticleChange, current: Body): Body =
 // Deleting carries the same rule as editing and answers it the same way, so the two read alike. A
 // boundary that checked the author itself for one and asked the domain for the other would be stating
 // one rule in two places.
-behavior removeArticle : (article: Article) -> Removed
+behavior RemoveArticle : (article: Article) -> Removed
 
-behavior deleteArticle : (article: Article, remover: Username) -> Removed | NotTheAuthor
-    depends on removeArticle
+behavior DeleteArticle : (article: Article, remover: Username) -> Removed | NotTheAuthor
+    depends on RemoveArticle
 
-let deleteArticle (article, remover, removeArticle) = {
+let DeleteArticle (article, remover, RemoveArticle) = {
     guard remover == article.author.username else NotTheAuthor
-    removeArticle(article)
+    RemoveArticle(article)
 }
 
 // === asking for a page of articles ===
@@ -206,7 +206,7 @@ data ArticleQuery = GlobalQuery | FeedQuery
 // query matches, not how many this page holds — a client paging through needs the first.
 data ArticlePage = { articles: List<ArticleSummary>, total: Int }
 
-behavior readArticles : (query: ArticleQuery) -> ArticlePage
+behavior ReadArticles : (query: ArticleQuery) -> ArticlePage
     ensures List.length(value.articles) <= query.limit.value
     ensures List.all(article -> matchesQuery(query, article), value.articles)
 
@@ -234,7 +234,7 @@ let writtenBy (query: GlobalQuery, article: ArticleSummary): Bool =
         | None   -> true
         | Some a -> article.author.username == a
 
-behavior readArticle : (slug: Slug) -> Article | ArticleNotFound
+behavior ReadArticle : (slug: Slug) -> Article | ArticleNotFound
 
 // Which of a page's articles the viewer has favorited, and how many favorites each has. Both are read
 // once for the whole page: the first is about the viewer, the second is about the articles, and asking
@@ -242,19 +242,19 @@ behavior readArticle : (slug: Slug) -> Article | ArticleNotFound
 data FavoritedSlugs = { slugs: Set<Slug> }
 data FavoriteCounts = { counts: Map<Slug, Int> }
 
-behavior readFavorited      : (viewer: Username) -> FavoritedSlugs
-behavior readFavoriteCounts : (slugs: List<Slug>) -> FavoriteCounts
+behavior ReadFavorited      : (viewer: Username) -> FavoritedSlugs
+behavior ReadFavoriteCounts : (slugs: List<Slug>) -> FavoriteCounts
 
 // Favoriting has no rule to state — anybody logged in may favorite anything, twice included — so
 // these are writes the boundary calls, with no composed behavior wrapping them. Favoriting twice is
 // favoriting once, which the store's key enforces rather than a guard here.
-behavior storeFavorite   : (viewer: Username, slug: Slug) -> FavoritedSlugs
-behavior storeUnfavorite : (viewer: Username, slug: Slug) -> FavoritedSlugs
+behavior StoreFavorite   : (viewer: Username, slug: Slug) -> FavoritedSlugs
+behavior StoreUnfavorite : (viewer: Username, slug: Slug) -> FavoritedSlugs
 
 // Every tag any article carries. Nothing narrows it, so it takes no argument.
 data TagList = { tags: List<Tag> }
 
-behavior readTags : () -> TagList
+behavior ReadTags : () -> TagList
 
 // === fake + example ===
 let jake = Profile { username = Username("jake"), bio = None, image = None }
@@ -287,21 +287,21 @@ let retitled = Article
 
 let retimed = Article { ...dragons, updatedAt = DateTime("2026-08-06T04:00:00") }
 
-fake slugExists
+fake SlugExists
     | (Slug("how-to-train-your-dragon")) -> false
     | (Slug("taken")) -> true
     | _ -> false
 
-// The same two inputs the table above states, written as what `slugExists` owes rather than as what
+// The same two inputs the table above states, written as what `SlugExists` owes rather than as what
 // stands in for it. Until these were here the table was held to nothing: ADR-0093 compares a `fake`
-// with its behavior's recorded rows and reports a disagreement, and `slugExists` had no rows for it
+// with its behavior's recorded rows and reports a disagreement, and `SlugExists` had no rows for it
 // to reach. What the two texts now say is one thing, and `ReadArticlesDifferentialTest` is where an
 // implementation is held to both of them at once.
 //
 // They describe a world rather than a moment: `taken` names an article and `how-to-train-your-dragon`
 // does not. That world is the test's to arrange, which is why the same entry reads `AsStated` under
 // it and `OtherThanStated` under another.
-example slugExists
+example SlugExists
     | "a slug no article is stored under is free" :
         (Slug("how-to-train-your-dragon")) -> false
     | "a slug an article already carries is taken" :
@@ -380,7 +380,7 @@ let byAllThree = Article
     }
 
 // A write answers what it stored, so the table is the identity over the articles these rows build.
-fake storeArticle
+fake StoreArticle
     | (dragons)               -> dragons
     | (everWonder)            -> everWonder
     | (retitled)              -> retitled
@@ -398,7 +398,7 @@ fake storeArticle
     | (withImage)             -> withImage
     | _                       -> dragons
 
-example createArticle
+example CreateArticle
     | "a title becomes a hyphenated slug" :
         (ArticleDraft { title = Title("How to train your dragon")
                       , description = Description("Ever wonder how?")
@@ -448,7 +448,7 @@ example createArticle
                       , at = DateTime("2026-08-06T05:00:00") })
         -> longest
 
-example updateArticle
+example UpdateArticle
     | "the author may change the title, and the slug does not move" :
         (dragons, Username("jake"), ArticleChange { title = Title("How to train your dragon, again")
                                                   , description = None
@@ -498,10 +498,10 @@ example updateArticle
                                                    , at = later })
         -> byAllThree
 
-fake removeArticle
+fake RemoveArticle
     | _ -> Removed
 
-example deleteArticle
+example DeleteArticle
     | "the author may delete it" :
         (dragons, Username("jake")) -> Removed
     | "somebody who is not the author may not" :
@@ -513,7 +513,7 @@ example deleteArticle
 // === asking for a page: the rows a bound implementation is held to ===
 // These are the first rows in this repository written for an injected behavior. Nothing here can run
 // them at compile time — there is no `let` to run and a `fake` would only be answering itself. They
-// are a record of what `readArticles` owes, and what runs them is `ReadArticlesExamplesTest`, which
+// are a record of what `ReadArticles` owes, and what runs them is `ReadArticlesExamplesTest`, which
 // binds the jOOQ implementation and holds it to each one.
 //
 // Why this behavior and not one of the other twenty-four injected ones: its input is a sum of two
@@ -561,7 +561,7 @@ let onFunctionalProgramming = ArticleSummary
 let firstPage = GlobalQuery
     { limit = Limit(20), offset = Offset(0), tag = None, author = None, favoritedBy = None }
 
-example readArticles
+example ReadArticles
     | "no filter lists every article, newest first" :
         (firstPage)
         -> ArticlePage { articles = [dragonsAreReal, trainYourDragon, onFunctionalProgramming]
@@ -607,7 +607,7 @@ example readArticles
 
 
 // === the rest of the contract with the articles tables ===
-// Rows for the other injected behaviors, each asked in the world readArticles is asked in: jake wrote
+// Rows for the other injected behaviors, each asked in the world ReadArticles is asked in: jake wrote
 // dragons-are-real and how-to-train-your-dragon, gerome wrote on-functional-programming and favorited
 // the second of jake's, and the tags in use are dragons, fp and training. Here gerome has also said
 // everything a profile can say, and the body of how-to-train-your-dragon is the one `dragons` carries.
@@ -632,7 +632,7 @@ let withBio   = Article { ...dragons, author = Profile { ...jake, bio = blog.ide
 let withImage = Article
     { ...dragons, author = Profile { ...jake, image = blog.identity.ImageUrl("https://example.com/jake.png") } }
 
-example readArticle
+example ReadArticle
     | "a stored slug reads its article, with its tags and the whole of its author" :
         (Slug("how-to-train-your-dragon")) -> dragons
     | "an author's bio and image arrive with the article" :
@@ -644,7 +644,7 @@ example readArticle
 // the article asked for is the article answered. The rows are the ones where the author differs only
 // in what the profile says, because that is what the store does not write: the author column holds a
 // name and the profile is read back from the users table.
-example storeArticle
+example StoreArticle
     | "a new article is inserted and answered as stored" : (everWonder) -> everWonder
     | "an article already stored is updated and answered as stored" : (retitled) -> retitled
     | "an author's bio and image are answered with the article" : (profiled) -> profiled
@@ -653,7 +653,7 @@ example storeArticle
     | "an image without a bio is answered as that" :
         (withImage) -> withImage
 
-example removeArticle
+example RemoveArticle
     | "the article goes, with its tags and its favorites" : (dragons) -> Removed
     | "an author's bio and image do not change that" : (profiled) -> Removed
     | "a bio without an image removes it all the same" :
@@ -663,20 +663,20 @@ example removeArticle
     | "an article that is already gone is removed all the same, and is no error" :
         (everWonder) -> Removed
 
-example readFavorited
+example ReadFavorited
     | "the slugs the viewer favorited are read at once" :
         (Username("gerome")) -> FavoritedSlugs { slugs = [ Slug("how-to-train-your-dragon") ] }
     | "a viewer who favorited nothing reads an empty set" :
         (Username("jake")) -> FavoritedSlugs { slugs = [] }
 
-example readFavoriteCounts
+example ReadFavoriteCounts
     | "each slug asked about is counted, and one nobody favorited is counted as zero" :
         ([ Slug("how-to-train-your-dragon"), Slug("dragons-are-real") ])
         -> FavoriteCounts { counts = Map.fromList([ (Slug("how-to-train-your-dragon"), 1)
                                                   , (Slug("dragons-are-real"), 0) ]) }
     | "no slugs asked about is no counts" : ([]) -> FavoriteCounts { counts = Map.empty }
 
-example storeFavorite
+example StoreFavorite
     | "a new favorite joins the viewer's set" :
         (Username("gerome"), Slug("dragons-are-real"))
         -> FavoritedSlugs { slugs = [ Slug("how-to-train-your-dragon"), Slug("dragons-are-real") ] }
@@ -687,7 +687,7 @@ example storeFavorite
         (Username("jake"), Slug("dragons-are-real"))
         -> FavoritedSlugs { slugs = [ Slug("dragons-are-real") ] }
 
-example storeUnfavorite
+example StoreUnfavorite
     | "the favorite is removed and what is left is answered" :
         (Username("gerome"), Slug("how-to-train-your-dragon")) -> FavoritedSlugs { slugs = [] }
     | "unfavoriting what was never favorited removes nothing and is no error" :
@@ -696,6 +696,6 @@ example storeUnfavorite
     | "a viewer with no favorites unfavorites into the empty set" :
         (Username("jake"), Slug("dragons-are-real")) -> FavoritedSlugs { slugs = [] }
 
-example readTags
+example ReadTags
     | "every tag any article carries is read once, in order" :
         () -> TagList { tags = [ Tag("dragons"), Tag("fp"), Tag("training") ] }
