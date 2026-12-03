@@ -17,7 +17,7 @@ public final class BcryptPasswords {
     }
 
     /**
-     * hashPassword: the plaintext in, the stored form out. The hash is built through the decoder, but
+     * HashPassword: the plaintext in, the stored form out. The hash is built through the decoder, but
      * what that decoder is reading is the line above's own output rather than anything a caller sent,
      * so a refusal is this process failing rather than an answer to a request. It is not a 422.
      */
@@ -38,8 +38,8 @@ public final class BcryptPasswords {
     }
 
     /**
-     * verifyPassword: whether a plaintext matches a stored hash. It answers a Bool rather than a
-     * case because the domain decides what a mismatch means — loginUser turns it into
+     * VerifyPassword: whether a plaintext matches a stored hash. It answers a Bool rather than a
+     * case because the domain decides what a mismatch means — LoginUser turns it into
      * InvalidCredentials, and it turns an unknown address into the same one.
      */
     public static final class Verify extends VerifyPassword {

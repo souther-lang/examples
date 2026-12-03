@@ -32,9 +32,9 @@ module example.returns exposing (
     OutsideWindow,
     NotShipped,
     RefundPlan,
-    requestReturn,
-    reconcile,
-    planRefund
+    RequestReturn,
+    Reconcile,
+    PlanRefund
 )
 import example.cart ( Sku )
 import example.billing ( Amount, InvoiceNo )
@@ -52,7 +52,7 @@ data Rma = String
 data Refund = Decimal
     invariant value >= 0.0m
 
-// === requestReturn: is this return one we accept? ===
+// === RequestReturn: is this return one we accept? ===
 // Two questions, and they are different failures. A sku that was never on the shipment is not a
 // return at all — nothing went out, so nothing comes back. A sku that did go out but went out too
 // long ago is a return we decline, which is a different conversation with the customer.
@@ -80,14 +80,14 @@ data Accepted =
 data OutsideWindow = { rma: Rma, daysSinceDispatch: Int, windowDays: Int }
 data NotShipped = { rma: Rma, unknown: Set<Sku> }
 
-behavior requestReturn : (request: ReturnRequest, shipped: Set<Sku>, dispatchedOn: Date,
+behavior RequestReturn : (request: ReturnRequest, shipped: Set<Sku>, dispatchedOn: Date,
                           windowDays: Int) -> Accepted | OutsideWindow | NotShipped
     constructs Accepted, OutsideWindow, NotShipped
 
 let requestedSkus (request: ReturnRequest): Set<Sku> =
     Set.fromList(map(.sku, request.lines))
 
-let requestReturn (request, shipped, dispatchedOn, windowDays) = {
+let RequestReturn (request, shipped, dispatchedOn, windowDays) = {
     let asked = requestedSkus(request)
     let neverShipped = Set.difference(asked, shipped)
     guard Set.isEmpty(neverShipped) else NotShipped { rma = request.rma, unknown = neverShipped }
@@ -97,7 +97,7 @@ let requestReturn (request, shipped, dispatchedOn, windowDays) = {
     Accepted { rma = request.rma, skus = Set.intersection(asked, shipped), daysSinceDispatch = age }
 }
 
-example requestReturn
+example RequestReturn
     | "everything asked for was shipped, and within the window" :
         (ReturnRequest { rma = Rma("RMA-00000001"), shipmentId = ShipmentId("SH-000001"),
                          invoiceNo = InvoiceNo("INV-2026-000042"), lines =
@@ -130,7 +130,7 @@ example requestReturn
         , [ Sku("apple"), Sku("tv") ], Date("2026-07-25"), 14)
             -> OutsideWindow { rma = Rma("RMA-00000005"), daysSinceDispatch = 15, windowDays = 14 }
 
-// === reconcile: what went out against what came back ===
+// === Reconcile: what went out against what came back ===
 // The warehouse counts what physically arrived; the request says what was declared. The two are
 // keyed the same way, so the comparison is `Map` arithmetic rather than a nested walk:
 // `Map.intersection` keeps the skus both readings mention, and `Map.difference` each side's surplus.
@@ -142,10 +142,10 @@ data Reconciliation =
     , inDispute: Int
     }
 
-behavior reconcile : (declared: Map<Sku, Int>, received: Map<Sku, Int>) -> Reconciliation
+behavior Reconcile : (declared: Map<Sku, Int>, received: Map<Sku, Int>) -> Reconciliation
     constructs Reconciliation
 
-let reconcile (declared, received) = {
+let Reconcile (declared, received) = {
     let agreed = Map.intersection(declared, received)
     let declaredOnly = Map.difference(declared, received)
     let receivedOnly = Map.difference(received, declared)
@@ -157,7 +157,7 @@ let reconcile (declared, received) = {
     }
 }
 
-example reconcile
+example Reconcile
     | "one sku agrees, one was declared and never arrived, one arrived unannounced" :
         ([ (Sku("apple"), 2), (Sku("rice"), 1) ], [ (Sku("apple"), 2), (Sku("tv"), 1) ])
             -> Reconciliation { agreed = [ (Sku("apple"), 2) ],
@@ -169,7 +169,7 @@ example reconcile
             -> Reconciliation { agreed = [ (Sku("apple"), 2) ], declaredOnly = [],
                                 receivedOnly = [], inDispute = 0 }
 
-// === planRefund: what goes back to the customer ===
+// === PlanRefund: what goes back to the customer ===
 // The refund is the agreed lines at the price they were invoiced at, and it is an `Amount` — billing's
 // Amount, imported, not a second one declared here. Restocking is taken off it, and the result is
 // clamped at zero rather than allowed to go negative: an Amount cannot be negative, and a refund that
@@ -188,7 +188,7 @@ data RefundPlan =
     , recentRmas: List<Rma>
     }
 
-behavior planRefund : (accepted: Accepted, reconciliation: Reconciliation, unitPrices: Map<Sku, Int>,
+behavior PlanRefund : (accepted: Accepted, reconciliation: Reconciliation, unitPrices: Map<Sku, Int>,
                        invoiceNo: InvoiceNo, invoicedGross: Amount, restockingRate: Decimal,
                        history: List<Rma>, previousSkus: List<Sku>) -> RefundPlan
     constructs RefundPlan, Refund
@@ -202,7 +202,7 @@ let agreedValue (reconciliation: Reconciliation, unitPrices: Map<Sku, Int>): Int
     Map.fold((acc, sku, quantity) -> acc + lineValue(sku, quantity, unitPrices), 0,
              reconciliation.agreed)
 
-let planRefund (accepted, reconciliation, unitPrices, invoiceNo, invoicedGross, restockingRate,
+let PlanRefund (accepted, reconciliation, unitPrices, invoiceNo, invoicedGross, restockingRate,
                 history, previousSkus) = {
     let gross = Decimal.fromInt(agreedValue(reconciliation, unitPrices))
     let fee = Decimal.multiply(gross, restockingRate)
@@ -220,7 +220,7 @@ let planRefund (accepted, reconciliation, unitPrices, invoiceNo, invoicedGross, 
     }
 }
 
-example planRefund
+example PlanRefund
     | "the agreed lines at their invoiced price, less a one-tenth restocking fee" :
         (Accepted { rma = Rma("RMA-00000001"), skus = [ Sku("apple") ], daysSinceDispatch = 7 }
         , Reconciliation { agreed = [ (Sku("apple"), 2) ], declaredOnly = [], receivedOnly = [],

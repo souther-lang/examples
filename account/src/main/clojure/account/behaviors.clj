@@ -1,6 +1,6 @@
 (ns account.behaviors
   "Clojure implementations of the account module's two injected behaviors, and the binding of
-   withdraw. The Souther interop -- proxying the abstract behaviors and building results through
+   Withdraw. The Souther interop -- proxying the abstract behaviors and building results through
    the generated decoders -- is handled by the reusable `souther.*` library; this namespace only
    carries the H2 queries and the domain shape."
   (:require [next.jdbc :as jdbc]
@@ -12,7 +12,7 @@
   (:import [example.account Balance NoAccount Withdrawn CurrentBalance UpdateBalance Withdraw]))
 
 (defbehavior current-balance-impl [ds]
-  ;; currentBalance : (account: AccountNo) -> Balance | NoAccount. Reads the current balance; a
+  ;; CurrentBalance : (account: AccountNo) -> Balance | NoAccount. Reads the current balance; a
   ;; missing row is NoAccount. A SQL exception (DB down) propagates untouched -- a platform failure.
   CurrentBalance
   (apply [account]
@@ -24,7 +24,7 @@
         (construct NoAccount {})))))
 
 (defbehavior update-balance-impl [ds]
-  ;; updateBalance : (account: AccountNo, newBalance: Balance) -> Withdrawn. Writes and reports it.
+  ;; UpdateBalance : (account: AccountNo, newBalance: Balance) -> Withdrawn. Writes and reports it.
   UpdateBalance
   (apply [account new-balance]
     (let [id (unwrap account)
@@ -33,12 +33,12 @@
       (construct Withdrawn {:account id :newBalance balance}))))
 
 (defn withdraw-fn
-  "withdraw with its two required behaviors bound to the H2 implementations (19.5 bind), as a
+  "Withdraw with its two required behaviors bound to the H2 implementations (19.5 bind), as a
    plain Clojure fn: `(withdraw-fn ds)` returns a function of a WithdrawRequest."
   [ds]
   (as-fn (Withdraw/bind (current-balance-impl ds) (update-balance-impl ds))))
 
 (defn current-balance-fn
-  "currentBalance bound to H2, as a plain Clojure fn of an AccountNo."
+  "CurrentBalance bound to H2, as a plain Clojure fn of an AccountNo."
   [ds]
   (as-fn (current-balance-impl ds)))

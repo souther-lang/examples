@@ -81,7 +81,7 @@ class IssueController(
 ) {
 
     /**
-     * Opens an issue from a raw comma-separated label string. openIssue normalizes it, and reports
+     * Opens an issue from a raw comma-separated label string. OpenIssue normalizes it, and reports
      * NoLabels when nothing survives — which is a domain outcome, so it is a case rather than an
      * exception, and it lands here as a returned value. Two rows are written (the issue and its labels),
      * hence the transaction.
@@ -113,7 +113,7 @@ class IssueController(
         }
 
     /**
-     * Adds a label. attachLabel reads the issue, inserts into its label Set and writes it back, so the
+     * Adds a label. AttachLabel reads the issue, inserts into its label Set and writes it back, so the
      * read and the write belong in one transaction — otherwise a concurrent call could drop a label by
      * writing back a set it read before the other one landed.
      */

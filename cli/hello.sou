@@ -4,6 +4,6 @@
 //   souther run hello.sou --input '"world"'
 //   => "Hello, world"
 
-behavior greet : (name: String) -> String
+behavior Greet : (name: String) -> String
 
-let greet (name) = "Hello, " ++ name
+let Greet (name) = "Hello, " ++ name

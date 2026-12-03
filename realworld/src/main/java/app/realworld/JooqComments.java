@@ -32,7 +32,7 @@ public final class JooqComments {
     private JooqComments() {
     }
 
-    /** storeComment: the row, and the comment as stored — with the id the store handed out. */
+    /** StoreComment: the row, and the comment as stored — with the id the store handed out. */
     public static final class Store extends StoreComment {
 
         private final DSLContext dsl;
@@ -67,7 +67,7 @@ public final class JooqComments {
         }
     }
 
-    /** readComments: the thread on an article, oldest first, each with its author's profile. */
+    /** ReadComments: the thread on an article, oldest first, each with its author's profile. */
     public static final class ReadThread extends ReadComments {
 
         private final DSLContext dsl;
@@ -89,7 +89,7 @@ public final class JooqComments {
         }
     }
 
-    /** findComment: the comment behind an id, or the case that says there is none. */
+    /** FindComment: the comment behind an id, or the case that says there is none. */
     public static final class Find extends FindComment {
 
         private final DSLContext dsl;
@@ -110,7 +110,7 @@ public final class JooqComments {
         }
     }
 
-    /** removeComment: the row goes. */
+    /** RemoveComment: the row goes. */
     public static final class Remove extends RemoveComment {
 
         private final DSLContext dsl;

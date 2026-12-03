@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
  *
  * <p>The input is a {@code PerceptionAnalysis}, so this test walks example.pipeline's transitions to get one:
  * a fixture cannot be a state that only a sequence of transitions produces, which is exactly the guarantee
- * {@code buildQuote} is taking advantage of. A quote for a deal nobody took through discovery is not a call
+ * {@code BuildQuote} is taking advantage of. A quote for a deal nobody took through discovery is not a call
  * that compiles, and the cost of that is that the test has to earn its input.
  *
  * <p>The load-bearing check is the blended cap. Every line in {@code aQuoteThatDodgesThePerLineCap} is inside

@@ -30,7 +30,7 @@ import java.util.Map;
  * {@code HTTP → decode → behavior(>->) → 出力ケースを match → encode → HTTP}。
  * decode / encode は behavior ではなく境界の縁で、{@code >->} には乗らない（spec 14.1）。
  *
- * <p>{@code 照会} は findMember を jOOQ 実装で束縛したパイプライン（{@link SoutherBeans} で
+ * <p>{@code 照会} は FindMember を jOOQ 実装で束縛したパイプライン（{@link SoutherBeans} で
  * Bean 化）。その出力はドメインの帰結の直和 {@code 会員表示 | 会員なし | 保存データ不正} で、switch で
  * HTTP ステータスへ畳む（200 / 404 / 500）。DB ダウンのようなプラットフォーム障害はケースでなく
  * 例外として素通りしてくるので、{@link #onPlatformFailure} が 503 に写す（spec 13.4 / ADR-0029）。
@@ -59,7 +59,7 @@ public final class MemberController {
                     "issues", issues.asList().stream().map(MemberController::describe).toList()));
 
             // パイプラインを走らせ、ドメインの出力ケースを畳んで HTTP へ。会員なし/保存データ不正 は
-            // findMember から整形段を素通りしてここへ届く（sealed で網羅的）。DB ダウン等のプラット
+            // FindMember から整形段を素通りしてここへ届く（sealed で網羅的）。DB ダウン等のプラット
             // フォーム障害はここに来ず、例外として抜ける（onPlatformFailure が受ける）。
             case Ok<会員ID>(var memberId) -> switch (照会.apply(memberId)) {
                 case 会員表示 v ->

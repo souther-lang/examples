@@ -2,7 +2,7 @@
 // (each has a `let` and depends on nothing): the pipeline compiles to a no-arg class that chains the
 // stages, so it runs like any other behavior.
 //
-//   souther run pipeline.sou --behavior checkout --input '{"quantity": 3, "unitPrice": 400}'
+//   souther run pipeline.sou --behavior Checkout --input '{"quantity": 3, "unitPrice": 400}'
 //   => {"total":1200}
 
 data Order = {
@@ -12,12 +12,12 @@ data Order = {
 data Priced = { total: Int }
 data Receipt = { total: Int }
 
-behavior price : (order: Order) -> Priced
+behavior Price : (order: Order) -> Priced
     constructs Priced
-let price (order) = Priced { total = order.quantity * order.unitPrice }
+let Price (order) = Priced { total = order.quantity * order.unitPrice }
 
-behavior settle : (priced: Priced) -> Receipt
+behavior Settle : (priced: Priced) -> Receipt
     constructs Receipt
-let settle (priced) = Receipt { total = priced.total }
+let Settle (priced) = Receipt { total = priced.total }
 
-behavior checkout = price >-> settle
+behavior Checkout = Price >-> Settle

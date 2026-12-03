@@ -24,9 +24,9 @@ module example.org exposing (
     NotInHierarchy,
     Team,
     Span,
-    chainTo,
-    teamOf,
-    widestSpan
+    ChainTo,
+    TeamOf,
+    WidestSpan
 )
 import example.crm ( UserId )
 import List ( fold, length, isEmpty )
@@ -43,7 +43,7 @@ data RoleNode =
     , reports: List<RoleNode>
     }
 
-// === chainTo: the line of command down to one person ===
+// === ChainTo: the line of command down to one person ===
 // Holders from the top down, ending with the person asked about. Read backwards it is the escalation
 // path — which is what `quoting` reads it as — and read forwards it is what an org chart draws.
 //
@@ -62,16 +62,16 @@ let pathTo (node: RoleNode, user: UserId): List<UserId> =
             if isEmpty(below) then [] else [ node.holder ] ++ below
         }
 
-behavior chainTo : (root: RoleNode, user: UserId) -> ReportingChain | NotInHierarchy
+behavior ChainTo : (root: RoleNode, user: UserId) -> ReportingChain | NotInHierarchy
     constructs ReportingChain, NotInHierarchy
 
-let chainTo (root, user) = {
+let ChainTo (root, user) = {
     let steps = pathTo(root, user)
     guard Bool.not(isEmpty(steps)) else NotInHierarchy { user = user }
     ReportingChain { steps = steps }
 }
 
-// === teamOf: everybody at or below a node ===
+// === TeamOf: everybody at or below a node ===
 // A `Set`, because the question is membership: forecasting asks whether a deal's owner is in this
 // manager's team, and asking that of a list is a scan per deal.
 data Team = { members: Set<UserId> }
@@ -79,14 +79,14 @@ data Team = { members: Set<UserId> }
 let below (node: RoleNode): Set<UserId> =
     fold((acc, r) -> Set.union(acc, below(r)), Set.singleton(node.holder), node.reports)
 
-behavior teamOf : (node: RoleNode) -> Team
+behavior TeamOf : (node: RoleNode) -> Team
     constructs Team
 
-let teamOf (node) = Team { members = below(node) }
+let TeamOf (node) = Team { members = below(node) }
 
-// === widestSpan: the largest number of direct reports anywhere in the tree ===
+// === WidestSpan: the largest number of direct reports anywhere in the tree ===
 // The figure an org design is argued about with. It is a maximum over the whole structure and not of
-// any one node, so it is the second recursion here — `chainTo` searches, this one measures, and
+// any one node, so it is the second recursion here — `ChainTo` searches, this one measures, and
 // neither could be written against a flat list of people and their managers without rebuilding the
 // tree first.
 data Span =
@@ -94,7 +94,7 @@ data Span =
     , at: RoleName
     }
 
-behavior widestSpan : (root: RoleNode) -> Span
+behavior WidestSpan : (root: RoleNode) -> Span
     constructs Span
 
 let widerOf (a: (Int, RoleName), b: (Int, RoleName)): (Int, RoleName) = {
@@ -106,7 +106,7 @@ let widerOf (a: (Int, RoleName), b: (Int, RoleName)): (Int, RoleName) = {
 let spanOf (node: RoleNode): (Int, RoleName) =
     fold((acc, r) -> widerOf(acc, spanOf(r)), (length(node.reports), node.role), node.reports)
 
-let widestSpan (root) = {
+let WidestSpan (root) = {
     let (widest, at) = spanOf(root)
     Span { widest = widest, at = at }
 }
@@ -122,7 +122,7 @@ let acmeOrg = RoleNode { role = RoleName("CEO"), holder = UserId("u-ceo"), repor
                 , RoleNode { role = RoleName("Rep"), holder = UserId("u-rep3"), reports = [] } ] } ] } ] }
     , RoleNode { role = RoleName("VP Ops"), holder = UserId("u-ops"), reports = [] } ] }
 
-example chainTo
+example ChainTo
     | "the line down to a rep names every holder on the way" :
         (acmeOrg, UserId("u-rep"))
         -> ReportingChain { steps = [ UserId("u-ceo"), UserId("u-vp"), UserId("u-dir"),
@@ -135,7 +135,7 @@ example chainTo
         (RoleNode { role = RoleName("x"), holder = UserId("x"), reports = [] }, UserId("y"))
         -> NotInHierarchy { user = UserId("y") }
 
-example teamOf
+example TeamOf
     | "a node's team is itself and everyone under it" :
         (acmeOrg) -> Team { members = [ UserId("u-ceo"), UserId("u-vp"), UserId("u-dir"),
                                         UserId("u-mgr"), UserId("u-rep"), UserId("u-rep2"),
@@ -144,7 +144,7 @@ example teamOf
         (RoleNode { role = RoleName("x"), holder = UserId("x"), reports = [] })
         -> Team { members = [ UserId("x") ] }
 
-example widestSpan
+example WidestSpan
     | "the manager with three reps is the widest point, not the chief executive with two" :
         (acmeOrg) -> Span { widest = 3, at = RoleName("Manager") }
     | "a lone role has no reports, and is its own widest point" :

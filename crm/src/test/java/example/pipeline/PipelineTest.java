@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
  *
  * <p>The load-bearing check is the one that cannot be written: there is no test here for advancing a deal
  * out of order, because each transition takes the exact stage it advances from, so
- * {@code sendProposal(prospecting, ...)} is not an expression that compiles. What the walk below proves is
+ * {@code SendProposal(prospecting, ...)} is not an expression that compiles. What the walk below proves is
  * that the legal path is a path — every state the pipeline produces is accepted by the next transition
  * with nothing re-supplied and nothing re-checked.
  *
@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
  * deliberately does not expose: not being on the {@code exposing} list makes a generated class
  * package-private, and a smoke test in the same package is exactly who is still allowed to read it.
  *
- * <p>What is no longer here is the pin for {@code closeAndSummarize}. A composition carries an
+ * <p>What is no longer here is the pin for {@code CloseAndSummarize}. A composition carries an
  * {@code example} now, so the routing — a win summarised, and a below-floor departure carried to the
  * composition's output — is stated in {@code pipeline.sou} beside the behaviors it is about.
  */

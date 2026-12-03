@@ -8,7 +8,7 @@
 data Greeting = { name: String }
 data Message = { text: String }
 
-behavior greet : (greeting: Greeting) -> Message
+behavior Greet : (greeting: Greeting) -> Message
     constructs Message
 
-let greet (greeting) = Message { text = "Hello, " ++ greeting.name }
+let Greet (greeting) = Message { text = "Hello, " ++ greeting.name }

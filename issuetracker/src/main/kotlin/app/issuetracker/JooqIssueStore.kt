@@ -22,13 +22,13 @@ import example.issuetracker.StoreLabels
 
 import org.jooq.DSLContext
 
-/** findIssue: the issue and its labels, or the IssueNotFound case when there is no such row. */
+/** FindIssue: the issue and its labels, or the IssueNotFound case when there is no such row. */
 class JooqFindIssue(private val dsl: DSLContext) : FindIssue() {
     override fun apply(id: IssueId): FindIssueResult =
         dsl.issueRow(id.value)?.let { Issue.decoder().decode(it).getOrThrow() } ?: IssueNotFound()
 }
 
-/** createIssue: inserts the issue and its labels, and reports it as stored. */
+/** CreateIssue: inserts the issue and its labels, and reports it as stored. */
 class JooqCreateIssue(private val dsl: DSLContext) : CreateIssue() {
     override fun apply(issue: Issue): Issue {
         dsl.insertIssue(issue)
@@ -37,7 +37,7 @@ class JooqCreateIssue(private val dsl: DSLContext) : CreateIssue() {
     }
 }
 
-/** storeLabels: writes an existing issue's label set back, and reports it as stored. */
+/** StoreLabels: writes an existing issue's label set back, and reports it as stored. */
 class JooqStoreLabels(private val dsl: DSLContext) : StoreLabels() {
     override fun apply(issue: Issue): Issue {
         dsl.replaceLabels(issue)

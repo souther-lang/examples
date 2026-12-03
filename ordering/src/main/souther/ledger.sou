@@ -12,7 +12,7 @@
 // to state that its rows ascend. What an invariant may *not* do is construct, which is why the totals
 // are compared as bare `Decimal`s and never as `Amount`s.
 //
-// The other thing on show is that a correction posts rather than edits. `postCreditNote` produces an
+// The other thing on show is that a correction posts rather than edits. `PostCreditNote` produces an
 // entry with the same accounts and the sides swapped — billing already refuses to rewrite an invoice,
 // and this is what that decision looks like once it reaches the ledger: the original entry stays, the
 // reversal is its own row, and the net is what a fold over both says it is.
@@ -32,9 +32,9 @@ module example.ledger exposing (
     DebitBalance,
     CreditBalance,
     TrialBalance,
-    postInvoice,
-    postCreditNote,
-    balanceOff
+    PostInvoice,
+    PostCreditNote,
+    BalanceOff
 )
 import example.billing ( Amount, InvoiceNo, Invoice, CreditNote, PriceError, Returned, AgreedDiscount )
 import example.ordering ( OrderId )
@@ -82,34 +82,34 @@ data ChartOfAccounts =
     , salesReturns: AccountCode
     }
 
-// === postInvoice: an invoice becomes three lines ===
+// === PostInvoice: an invoice becomes three lines ===
 // The customer owes the gross, the company earned the net, and the tax is somebody else's money the
 // company is holding — which is why it is a liability and not revenue. Three lines, and they balance
 // because the invoice's own arithmetic says gross is net plus tax.
-behavior postInvoice : (invoice: Invoice, chart: ChartOfAccounts) -> JournalEntry
+behavior PostInvoice : (invoice: Invoice, chart: ChartOfAccounts) -> JournalEntry
     constructs JournalEntry, Posting
 
-let postInvoice (invoice, chart) =
+let PostInvoice (invoice, chart) =
     JournalEntry { date = invoice.issuedOn, source = invoice.no, postings =
         [ Posting { account = chart.receivable, side = Debit, amount = invoice.gross }
         , Posting { account = chart.revenue, side = Credit, amount = invoice.net }
         , Posting { account = chart.taxPayable, side = Credit, amount = invoice.tax } ] }
 
-// === postCreditNote: the same three accounts, the sides swapped ===
+// === PostCreditNote: the same three accounts, the sides swapped ===
 // A credit note is not an adjustment to the entry above; it is an entry of its own, dated the day it
 // was issued. The revenue side goes to sales returns rather than back onto revenue, because what was
 // sold and what came back are two figures a reader wants separately — netting them off loses the
 // return rate, which is a number somebody is measured on.
-behavior postCreditNote : (note: CreditNote, chart: ChartOfAccounts) -> JournalEntry
+behavior PostCreditNote : (note: CreditNote, chart: ChartOfAccounts) -> JournalEntry
     constructs JournalEntry, Posting
 
-let postCreditNote (note, chart) =
+let PostCreditNote (note, chart) =
     JournalEntry { date = note.issuedOn, source = note.against, postings =
         [ Posting { account = chart.salesReturns, side = Debit, amount = note.net }
         , Posting { account = chart.taxPayable, side = Debit, amount = note.tax }
         , Posting { account = chart.receivable, side = Credit, amount = note.gross } ] }
 
-// === balanceOff: the same law again, one level up ===
+// === BalanceOff: the same law again, one level up ===
 // Every entry balances, so the whole journal balances — and stating that as an invariant on the report
 // means a fold that lost a figure is caught where the report is built rather than where somebody
 // reads it. An account whose debits and credits cancel is left off: a trial balance lists what has a
@@ -125,7 +125,7 @@ data TrialBalance =
     }
     invariant balanced = Decimal.compare(debitTotal.value, creditTotal.value) == 0
 
-behavior balanceOff : (entries: List<JournalEntry>) -> TrialBalance
+behavior BalanceOff : (entries: List<JournalEntry>) -> TrialBalance
     constructs TrialBalance, DebitBalance, CreditBalance, Amount
 
 // The running figure per account, debits positive and credits negative. It is a `Decimal` and not an
@@ -161,7 +161,7 @@ let isDebit (b: AccountBalance): Bool =
 let totalOf (balances: List<AccountBalance>): Decimal =
     fold((acc, b) -> Decimal.add(acc, amountOf(b)), 0.0m, balances)
 
-let balanceOff (entries) = {
+let BalanceOff (entries) = {
     let net = running(entries)
     let standing = filter(a -> Bool.not(Decimal.compare(lookup(net, a), 0.0m) == 0),
                           List.sort(Map.keys(net)))
@@ -189,7 +189,7 @@ let priceErrorNote = CreditNote { no = InvoiceNo("INV-2026-000043"),
                                   issuedOn = Date("2026-08-03"), reason = PriceError,
                                   net = Amount(100.0m), tax = Amount(10.0m), gross = Amount(110.0m) }
 
-example postInvoice
+example PostInvoice
     | "the customer owes the gross, the company earned the net, the tax is owed on" :
         (julyInvoice, chart)
             -> JournalEntry { date = Date("2026-07-25"), source = InvoiceNo("INV-2026-000042"),
@@ -207,7 +207,7 @@ example postInvoice
                     , Posting { account = AccountCode("4100"), side = Credit, amount = Amount(1100.0m) }
                     , Posting { account = AccountCode("2170"), side = Credit, amount = Amount(88.0m) } ] }
 
-example postCreditNote
+example PostCreditNote
     | "the correction is its own entry, dated when it was issued, with the sides swapped" :
         (priceErrorNote, chart)
             -> JournalEntry { date = Date("2026-08-03"), source = InvoiceNo("INV-2026-000042"),
@@ -232,7 +232,7 @@ example postCreditNote
                     , Posting { account = AccountCode("2170"), side = Debit, amount = Amount(5.0m) }
                     , Posting { account = AccountCode("1310"), side = Credit, amount = Amount(55.0m) } ] }
 
-example balanceOff
+example BalanceOff
     | "one invoice, and the two sides agree" :
         ([ JournalEntry { date = Date("2026-07-25"), source = InvoiceNo("INV-2026-000042"),
             postings =

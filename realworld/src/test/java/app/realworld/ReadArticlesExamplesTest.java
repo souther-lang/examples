@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The {@code example readArticles} rows in articles.sou, run against the jOOQ implementation that
+ * The {@code example ReadArticles} rows in articles.sou, run against the jOOQ implementation that
  * answers them in production.
  *
  * <p>Every other test in this module asserts in Java what the implementation should return. These
@@ -103,7 +103,7 @@ class ReadArticlesExamplesTest {
     @TestFactory
     Stream<DynamicTest> theJooqImplementationAnswersEveryRowReadArticlesOwes() {
         BoundExamples bound = SoutherExamples.of(MODEL).bind(new JooqArticles.ReadPage(dsl));
-        assertEquals(List.of("readArticles"), bound.boundBehaviors());
+        assertEquals(List.of("ReadArticles"), bound.boundBehaviors());
         return bound.rows().stream().map(row -> DynamicTest.dynamicTest(
                 row.shown(), () -> assertHeld(bound, row)));
     }
@@ -125,7 +125,7 @@ class ReadArticlesExamplesTest {
     @TestFactory
     Stream<DynamicTest> theJooqImplementationKeepsWhatReadArticlesStates() {
         BoundExamples bound = SoutherExamples.of(MODEL).bind(new JooqArticles.ReadPage(dsl));
-        assertEquals(List.of("readArticles"), bound.behaviorsWithContracts(),
+        assertEquals(List.of("ReadArticles"), bound.behaviorsWithContracts(),
                 "the clauses this factory is the whole of are no longer in the model");
         return bound.rows().stream().map(row -> DynamicTest.dynamicTest(
                 row.shown(), () -> assertKeptWhatIsStated(bound, row)));
@@ -164,7 +164,7 @@ class ReadArticlesExamplesTest {
                     ContractObservation caught = bound.checkContract(named(bound, disagreeing));
                     ContractObservation.Broken broken = assertInstanceOf(
                             ContractObservation.Broken.class, caught,
-                            "an or for an and kept what readArticles states: " + caught.shown());
+                            "an or for an and kept what ReadArticles states: " + caught.shown());
                     assertFalse(broken.why().isBlank(), "a broken clause said nothing");
                 }),
                 DynamicTest.dynamicTest("a tag on its own cannot tell the two apart", () ->

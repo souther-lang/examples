@@ -15,22 +15,22 @@
 //   - A nested sum where the domain nests: a lost deal was either taken by somebody else or bought by
 //     nobody, and only the first kind names a rival. `match` opens one level at a time, so the rule reads
 //     as that sentence — while the codec folds to the leaf, so the JSON stays one flat tag.
-//   - The seam with example.crm, crossed by one behavior. `convertAndOpen` calls crm's convertLead,
-//     carries a converted lead on to openFromLead, and answers crm's ConversionBlocked with its own
+//   - The seam with example.crm, crossed by one behavior. `ConvertAndOpen` calls crm's ConvertLead,
+//     carries a converted lead on to OpenFromLead, and answers crm's ConversionBlocked with its own
 //     ConversionRefused — because an output union is built from the cases the module declares (E1606).
 //     A context that declines states its own declining, and the aggregate rule holds: an account, a
 //     contact and an opportunity are made together or none of them is.
 //   - Aggregation with `Map.updateOrInsert`: the pipeline by stage, counted and totalled in two folds, keyed by a
 //     String-backed StageName rather than by the stage sum — a stage carries fields, so it is not the
 //     enumeration a boundary map keys by, which is why the ten stage names exist twice in this file.
-//   - A zero-argument injected behavior. `nextOpportunityId` produces rather than transforms, so its
+//   - A zero-argument injected behavior. `NextOpportunityId` produces rather than transforms, so its
 //     generated base declares `apply()` with no input at all.
 //
 // Naming is worth reading before the model: a behavior generates a class from its name with the first
 // letter capitalized, so a behavior and a data cannot share a word. This domain has two words that are
 // both a noun and a verb — you open an opportunity and you report on open opportunities; a win rate is a
 // number and working it out is an operation. The noun keeps the name (`OpenOpportunity`, `WinRate`)
-// because that is what a pipeline report says, so the behaviors are `openFromLead` and `winRateOf`.
+// because that is what a pipeline report says, so the behaviors are `OpenFromLead` and `WinRateOf`.
 module example.pipeline exposing (
     acme,
     acmeQualified,
@@ -94,56 +94,56 @@ module example.pipeline exposing (
     WinRate,
     WinSummary,
     SlipReport,
-    nextOpportunityId,
-    openFromLead,
+    NextOpportunityId,
+    OpenFromLead,
     NoOpportunityRequested,
-    convertAndOpen,
+    ConvertAndOpen,
     ConversionRefused,
-    probabilityOf,
+    ProbabilityOf,
     probabilityFor,
-    categoryOf,
-    profileOf,
+    CategoryOf,
+    ProfileOf,
     // The transitions are the module's interface: a boundary drives a deal through them and a downstream
     // context takes a state type as an input. Listing a behavior only settles its visibility on the JVM,
-    // though — a behavior, such as qualifyOpportunity, is callable only from another behavior's body
+    // though — a behavior, such as QualifyOpportunity, is callable only from another behavior's body
     // (cross-module or not), never from a plain helper `let`, which is why probabilityFor above
     // publishes the helper the behavior wraps.
-    qualifyOpportunity,
+    QualifyOpportunity,
     AmountNotStated,
-    recordNeeds,
+    RecordNeeds,
     NoNeedsRecorded,
-    proposeValue,
+    ProposeValue,
     BusinessCaseMissesNeeds,
-    identifyDecisionMakers,
+    IdentifyDecisionMakers,
     NoDecisionMakers,
-    assessPerception,
+    AssessPerception,
     ChampionNotADecisionMaker,
-    sendProposal,
+    SendProposal,
     ProposalAfterCloseDate,
-    withdrawProposal,
-    openNegotiation,
+    WithdrawProposal,
+    OpenNegotiation,
     FloorAboveAsk,
-    closeWon,
+    CloseWon,
     BelowFloor,
-    closeLost,
-    lossFollowUp,
+    CloseLost,
+    LossFollowUp,
     CompetitiveIntel,
     Renurture,
     PriceReview,
     NoFollowUp,
-    slipCloseDate,
+    SlipCloseDate,
     NotASlip,
-    summarizeWin,
-    pipelineByStage,
-    topDeals,
-    winRateOf,
+    SummarizeWin,
+    PipelineByStage,
+    TopDeals,
+    WinRateOf,
     NoClosedDeals,
-    closeAndSummarize : WinSummary | BelowFloor
+    CloseAndSummarize : WinSummary | BelowFloor
 )
 import example.crm ( AccountId, ContactId, UserId, CompanyName, Amount, CurrencyCode
                    , LeadConverted, NoOpportunity, OpportunityRequested
                    , QualifiedLead, ConversionRequest, AccountBook, ContactBook
-                   , ConversionBlocked, BlockReason, BudgetNotConfirmed, convertLead
+                   , ConversionBlocked, BlockReason, BudgetNotConfirmed, ConvertLead
                    , ConvertedLead, Account, Contact, DomainName, PersonName, JobTitle
                    , EmployeeCount, Technology, Prospect, Manufacturing, Financial, Retail, Healthcare
                    , Education, PublicSector, Customer, Partner, Competitor
@@ -157,7 +157,7 @@ import example.crm ( AccountId, ContactId, UserId, CompanyName, Amount, Currency
 data OpportunityId = String
     invariant String.matches("006[0-9A-Za-z]{12}([0-9A-Z]{3})?", value)
 
-// Built by openFromLead rather than received: "Acme Corp — New Business" is the convention a CRM
+// Built by OpenFromLead rather than received: "Acme Corp — New Business" is the convention a CRM
 // actually uses, so the model writes the name instead of asking somebody to type it.
 data OpportunityName = String
     invariant String.length(value) >= 1
@@ -171,7 +171,7 @@ data QuoteNumber = String
 // Salesforce's stage really is a string picklist column called StageName. A sum every one of whose cases
 // is a unit data keys a boundary map directly, but a stage is not one of those: it is a state carrying the
 // fields that stage has. So the ten stage names live twice in this file — once as the case names above,
-// once as the strings profileOf produces — and nothing keeps the two in step but that match being
+// once as the strings ProfileOf produces — and nothing keeps the two in step but that match being
 // exhaustive.
 data StageName = String
     invariant String.length(value) >= 1
@@ -376,12 +376,12 @@ let stageNameOf (opp: Opportunity): StageName =
         | ClosedWon          -> StageName("Closed Won")
         | ClosedLost         -> StageName("Closed Lost")
 
-// The two readings other contexts ask for are behaviors, and the two that only profileOf reads are
+// The two readings other contexts ask for are behaviors, and the two that only ProfileOf reads are
 // helpers. There is no twin: a behavior whose own requirement set is empty is called by name, so
-// profileOf calls these two rather than a helper copy of the mapping. probabilityOf's own mapping is a
+// ProfileOf calls these two rather than a helper copy of the mapping. ProbabilityOf's own mapping is a
 // published helper (ADR-0075) rather than the behavior's own match: a behavior is only callable from
 // another behavior's body, cross-module or not, never from a plain helper `let` — so forecasting's
-// weightedOf, an ordinary helper, reaches probabilityFor directly and probabilityOf is the published
+// weightedOf, an ordinary helper, reaches probabilityFor directly and ProbabilityOf is the published
 // helper's behavior wrapper.
 let probabilityFor (opp: Opportunity): Probability =
     match opp with
@@ -396,14 +396,14 @@ let probabilityFor (opp: Opportunity): Probability =
         | ClosedWon          -> Probability(100)
         | ClosedLost         -> Probability(0)
 
-behavior probabilityOf : (opp: Opportunity) -> Probability
+behavior ProbabilityOf : (opp: Opportunity) -> Probability
     constructs Probability
 
-let probabilityOf (opp) = probabilityFor(opp)
+let ProbabilityOf (opp) = probabilityFor(opp)
 
-behavior categoryOf : (opp: Opportunity) -> ForecastCategory
+behavior CategoryOf : (opp: Opportunity) -> ForecastCategory
 
-let categoryOf (opp) =
+let CategoryOf (opp) =
     match opp with
         | Prospecting        -> Pipeline
         | Qualification      -> Pipeline
@@ -429,15 +429,15 @@ let isClosedOf (opp: Opportunity): Bool =
         | ProposalPriceQuote -> false
         | NegotiationReview  -> false
 
-// The probability and the category are what `probabilityOf` and `categoryOf` built, passed through — so
+// The probability and the category are what `ProbabilityOf` and `CategoryOf` built, passed through — so
 // this behavior's construction authority is the two things it makes itself, and the compiler says so.
-behavior profileOf : (opp: Opportunity) -> StageProfile
+behavior ProfileOf : (opp: Opportunity) -> StageProfile
     constructs StageProfile, StageName
 
-let profileOf (opp) =
+let ProfileOf (opp) =
     StageProfile { stage = stageNameOf(opp)
-                 , probability = probabilityOf(opp)
-                 , category = categoryOf(opp)
+                 , probability = ProbabilityOf(opp)
+                 , category = CategoryOf(opp)
                  , isClosed = isClosedOf(opp)
                  }
 
@@ -501,7 +501,7 @@ let acmeInNegotiation = NegotiationReview
     { ...acmeQuoted, openedNegotiationOn = Date("2026-09-01"), floorAmount = Amount(4200000.00m) }
 
 // A lost deal, for the follow-up rules. Every row varies the reason, because the reason is what
-// lossFollowUp reads. Written flat: it is a different deal, not a later state of `acme`, so there is
+// LossFollowUp reads. Written flat: it is a different deal, not a later state of `acme`, so there is
 // nothing here for it to spread.
 let acmeLost = ClosedLost
     { id = OpportunityId("006000000000002")
@@ -525,7 +525,7 @@ let acmeIdentified = IdDecisionMakers
 let acmeWon = ClosedWon
     { ...acmeQuoted, closedOn = Date("2026-09-20"), wonAmount = Amount(4500000.00m) }
 
-// The converted lead `openFromLead` reads: the account, contact and request of `crm`'s conversion row, as
+// The converted lead `OpenFromLead` reads: the account, contact and request of `crm`'s conversion row, as
 // the conversion answers them.
 let acmeConverted = LeadConverted
     { lead = ConvertedLead { ...acmeQualifiedLead
@@ -580,7 +580,7 @@ let otherContacts = ContactBook(
 
 // One row per stage for each of the two readings of a stage that other contexts ask for, because each is
 // a ten-arm match and a row is what shows an arm answers what Salesforce ships.
-example probabilityOf
+example ProbabilityOf
     | "a deal nobody has qualified is at ten" : (acme) -> Probability(10)
     | "qualifying does not move it" : (acmeQualified) -> Probability(10)
     | "a recorded need is twenty" : (acmeDiscovered) -> Probability(20)
@@ -597,7 +597,7 @@ example probabilityOf
     | "a deal lost on no decision is still zero" : (ClosedLost { ...acmeLost, reason = NoDecision { lastContactOn = Date("2026-08-01") } }) -> Probability(0)
     | "a deal lost on price is still zero" : (ClosedLost { ...acmeLost, reason = PriceLoss { gapToBudget = Amount(200000.00m) } }) -> Probability(0)
 
-example categoryOf
+example CategoryOf
     | "a negotiation with one-character fields, two decision makers and the floor at the ask is a commit" : (NegotiationReview { ...acmeInNegotiation, name = OpportunityName("x")
           , businessCase = BusinessCase("x"), criteria = [ DecisionCriterion("x") ]
           , decisionMakers = DecisionMakers(Set.fromList([ ContactId("003000000000200"), ContactId("003000000000201") ]))
@@ -622,7 +622,7 @@ example categoryOf
 // Ten rows, one per stage, because the picklist spellings are written twice in this file and only a row
 // compares them with what Salesforce ships. A state is the type here, so a fixture is the whole state — and
 // the ten mappings are otherwise held together by the matches being exhaustive.
-example profileOf
+example ProfileOf
     | "the first stage is pipeline at ten, and it is not closed" :
         (acme)
         -> StageProfile { stage = StageName("Prospecting"), probability = Probability(10)
@@ -684,26 +684,26 @@ example profileOf
         -> StageProfile { stage = StageName("Closed Lost"), probability = Probability(0)
                         , category = Omitted, isClosed = true }
 
-// === openFromLead: the third leg of conversion, in the context that owns it ===
+// === OpenFromLead: the third leg of conversion, in the context that owns it ===
 // crm builds the account and the contact; the opportunity is built here, because a behavior constructs
 // only what its own module declares. What crosses the seam is crm's OpportunityIntent, and what this
 // module answers with is its OWN case: crm's NoOpportunity may not join a union declared here (E1606),
 // however alike the two read.
 //
-// The whole of conversion is one behavior all the same — convertAndOpen, below.
-behavior nextOpportunityId : () -> OpportunityId
+// The whole of conversion is one behavior all the same — ConvertAndOpen, below.
+behavior NextOpportunityId : () -> OpportunityId
     constructs OpportunityId
 
-behavior openFromLead : (converted: LeadConverted) -> Prospecting | NoOpportunityRequested
-    depends on nextOpportunityId
+behavior OpenFromLead : (converted: LeadConverted) -> Prospecting | NoOpportunityRequested
+    depends on NextOpportunityId
     constructs Prospecting, OpportunityName
 
-let openFromLead (converted, nextOpportunityId) =
+let OpenFromLead (converted, NextOpportunityId) =
     match converted.intent with
         | NoOpportunity -> NoOpportunityRequested
         | OpportunityRequested { amount, closeDate } ->
             Prospecting
-                { id = nextOpportunityId()
+                { id = NextOpportunityId()
                 , accountId = converted.account.id
                 , name = OpportunityName(String.join(" — ", [ converted.account.name.value
                                                             , "New Business" ]))
@@ -715,10 +715,10 @@ let openFromLead (converted, nextOpportunityId) =
                 }
 
 // The id comes from outside, so the rows are given the one a sequence would hand out first.
-fake nextOpportunityId
+fake NextOpportunityId
     | () -> OpportunityId("006000000000001")
 
-example openFromLead
+example OpenFromLead
     | "a conversion that asked for an opportunity opens a prospecting deal on the new account" :
         (acmeConverted)
         -> acme
@@ -794,50 +794,50 @@ example openFromLead
             })
         -> acme
 
-// === convertAndOpen: conversion, across the seam, as one operation ===
+// === ConvertAndOpen: conversion, across the seam, as one operation ===
 // A conversion makes an account, a contact AND an opportunity. Making two of the three is a
 // data-integrity bug, so the rule has to be stated somewhere that can refuse all three at once — and
 // that place cannot be crm, which does not know this module (importing it back is a cycle, E1501).
 //
 // It is not a `>->` either: a composition would carry crm's ConversionBlocked into a union declared
 // here, which the compiler refuses (E1606) because a case class settles its unions when its own module
-// is generated. So this is a behavior with a body. It calls convertLead, carries a converted lead on to
-// openFromLead, and answers crm's departure with ConversionRefused — this module's word for it,
+// is generated. So this is a behavior with a body. It calls ConvertLead, carries a converted lead on to
+// OpenFromLead, and answers crm's departure with ConversionRefused — this module's word for it,
 // carrying crm's reasons as data. A field may hold an imported type; only a union may not.
 //
-// openFromLead needs nextOpportunityId, so it is received rather than built: a composition builds its
+// OpenFromLead needs NextOpportunityId, so it is received rather than built: a composition builds its
 // stages and their requirements accumulate into it, while a caller receives what it calls. The boundary
 // binds one OpenFromLead instead of the leaf it rests on, which is the whole difference from `>->`.
 data ConversionRefused = { reasons: List<BlockReason> }
 
-behavior convertAndOpen : (lead: QualifiedLead, request: ConversionRequest,
+behavior ConvertAndOpen : (lead: QualifiedLead, request: ConversionRequest,
                            accounts: AccountBook, contacts: ContactBook)
         -> Prospecting | NoOpportunityRequested | ConversionRefused
-    depends on openFromLead
+    depends on OpenFromLead
     constructs ConversionRefused
 
-let convertAndOpen (lead, request, accounts, contacts, openFromLead) =
-    match convertLead(lead, request, accounts, contacts) with
-        | LeadConverted as converted -> openFromLead(converted)
+let ConvertAndOpen (lead, request, accounts, contacts, OpenFromLead) =
+    match ConvertLead(lead, request, accounts, contacts) with
+        | LeadConverted as converted -> OpenFromLead(converted)
         | ConversionBlocked as blocked -> ConversionRefused { reasons = blocked.reasons }
 
-example convertAndOpen
+example ConvertAndOpen
     | "a clean conversion that asked for an opportunity opens one, from the account it just made" :
         (acmeQualifiedLead, conversionRequest, noAccounts, noContacts)
-        with openFromLead = acme
+        with OpenFromLead = acme
         -> acme
     | "a conversion that asked for none files the account and the contact and opens nothing" :
         (acmeQualifiedLead, ConversionRequest { ...conversionRequest, intent = NoOpportunity },
          noAccounts, noContacts)
-        with openFromLead = NoOpportunityRequested
+        with OpenFromLead = NoOpportunityRequested
         -> NoOpportunityRequested
     | "a conversion crm blocks is refused here with crm's reasons, and nothing is opened" :
         (QualifiedLead { ...acmeQualifiedLead, budgetConfirmed = false },
          conversionRequest, noAccounts, noContacts)
-        with openFromLead = NoOpportunityRequested
+        with OpenFromLead = NoOpportunityRequested
         -> ConversionRefused { reasons = [ BudgetNotConfirmed ] }
     // Whoever the lead is, and whatever the request says the account is, a conversion that is not blocked
-    // goes on to openFromLead. What its answer is built from is openFromLead's own business, pinned by its
+    // goes on to OpenFromLead. What its answer is built from is OpenFromLead's own business, pinned by its
     // rows, so these rows hold the stand-in's answer and show that none of the lead's or the books' fields
     // diverts the conversion on the way.
     | "a phone inquiry with no title, from a customer already on file, is converted" :
@@ -846,44 +846,44 @@ example convertAndOpen
          ConversionRequest { ...conversionRequest, accountType = Customer { since = Date("2024-04-01") }
                            , industry = Manufacturing },
          otherAccounts, otherContacts)
-        with openFromLead = Prospecting { ...acme, owner = UserId("u-002") }
+        with OpenFromLead = Prospecting { ...acme, owner = UserId("u-002") }
         -> Prospecting { ...acme, owner = UserId("u-002") }
     | "a chat request reachable both ways, from a partner, is converted" :
         (QualifiedLead { ...acmeQualifiedLead, source = ChatRequest
                        , reach = EmailAndPhone { email = EmailAddress("cto@acme.example.com"), phone = PhoneNumber("+81-3-1234-5678") } },
          ConversionRequest { ...conversionRequest, accountType = Partner, industry = Financial },
          noAccounts, noContacts)
-        with openFromLead = acme
+        with OpenFromLead = acme
         -> acme
     | "a partner referral from a competitor's account is converted" :
         (QualifiedLead { ...acmeQualifiedLead, source = PartnerReferral { partner = AccountId("001000000000009") } },
          ConversionRequest { ...conversionRequest, accountType = Competitor, industry = Retail },
          noAccounts, noContacts)
-        with openFromLead = Prospecting { ...acme, amount = Amount(100000.00m) }
+        with OpenFromLead = Prospecting { ...acme, amount = Amount(100000.00m) }
         -> Prospecting { ...acme, amount = Amount(100000.00m) }
     | "an employee referral from a healthcare prospect is converted" :
         (QualifiedLead { ...acmeQualifiedLead, source = EmployeeReferral { employee = UserId("u-007") } },
          ConversionRequest { ...conversionRequest, industry = Healthcare },
          noAccounts, noContacts)
-        with openFromLead = acme
+        with OpenFromLead = acme
         -> acme
     | "a purchased list lead from an education prospect is converted" :
         (QualifiedLead { ...acmeQualifiedLead, source = PurchasedList { vendor = CompanyName("ListCo") } },
          ConversionRequest { ...conversionRequest, industry = Education },
          noAccounts, noContacts)
-        with openFromLead = Prospecting { ...acme, currency = CurrencyCode("USD") }
+        with OpenFromLead = Prospecting { ...acme, currency = CurrencyCode("USD") }
         -> Prospecting { ...acme, currency = CurrencyCode("USD") }
     | "a trade show lead from a public sector prospect is converted" :
         (QualifiedLead { ...acmeQualifiedLead, source = TradeShow { campaign = CampaignName("Q3 Expo") } },
          ConversionRequest { ...conversionRequest, industry = PublicSector },
          noAccounts, noContacts)
-        with openFromLead = acme
+        with OpenFromLead = acme
         -> acme
     | "a cold outreach lead is converted, and nothing asked for is nothing opened" :
         (QualifiedLead { ...acmeQualifiedLead, source = ColdOutreach },
          ConversionRequest { ...conversionRequest, intent = NoOpportunity, industry = Technology },
          noAccounts, noContacts)
-        with openFromLead = NoOpportunityRequested
+        with OpenFromLead = NoOpportunityRequested
         -> NoOpportunityRequested
 
 // === The transitions ===
@@ -893,16 +893,16 @@ example convertAndOpen
 // A qualified deal states an amount and names the person the deal runs through. A zero amount is the
 // commonest way a forecast goes wrong, so it is a case rather than something a report has to filter out
 // later.
-behavior qualifyOpportunity : (opp: Prospecting, on: Date, primaryContactId: ContactId)
+behavior QualifyOpportunity : (opp: Prospecting, on: Date, primaryContactId: ContactId)
         -> Qualification | AmountNotStated
     constructs Qualification
 
-let qualifyOpportunity (opp, on, primaryContactId) = {
+let QualifyOpportunity (opp, on, primaryContactId) = {
     guard Decimal.compare(opp.amount.value, 0.0m) > 0 else AmountNotStated
     Qualification { ...opp, qualifiedOn = on, primaryContactId = primaryContactId }
 }
 
-example qualifyOpportunity
+example QualifyOpportunity
     | "a deal with an amount and a contact qualifies" :
         (acme, Date("2026-07-25"), ContactId("003000000000100"))
         -> acmeQualified
@@ -913,17 +913,17 @@ example qualifyOpportunity
 // Discovery is over when at least one pain point is written down. The raw text is trimmed and the blanks
 // are dropped before the guard, so PainPoint and Needs are both built on a path where their invariants
 // already hold — the guard-then-wrap shape, twice in one behavior.
-behavior recordNeeds : (opp: Qualification, points: List<String>) -> NeedsAnalysis | NoNeedsRecorded
+behavior RecordNeeds : (opp: Qualification, points: List<String>) -> NeedsAnalysis | NoNeedsRecorded
     constructs NeedsAnalysis, Needs, PainPoint
 
-let recordNeeds (opp, points) = {
+let RecordNeeds (opp, points) = {
     let usable = List.filter(p -> String.length(String.trim(p)) >= 1, points)
     guard Needs(List.map(p -> PainPoint(String.trim(p)), usable)) as needs else NoNeedsRecorded
 
     NeedsAnalysis { ...opp, needs = needs }
 }
 
-example recordNeeds
+example RecordNeeds
     | "blank entries are dropped and the rest are trimmed" :
         (acmeQualified, [ "  invoicing takes three days  ", "   ", "no audit trail" ])
         -> acmeDiscovered
@@ -936,14 +936,14 @@ example recordNeeds
 
 // A business case that answers none of the recorded needs is a pitch, not a business case. The rule is
 // the one a sales methodology actually states, and it is checkable because the needs are in the state.
-behavior proposeValue : (opp: NeedsAnalysis, businessCase: String, criteria: List<String>)
+behavior ProposeValue : (opp: NeedsAnalysis, businessCase: String, criteria: List<String>)
         -> ValueProposition | BusinessCaseMissesNeeds
     constructs ValueProposition, BusinessCase, DecisionCriterion
 
 let answersANeed (businessCase: String, Needs(points)): Bool =
     List.any(p -> String.contains(String.lowercase(p.value), String.lowercase(businessCase)), points)
 
-let proposeValue (opp, businessCase, criteria) = {
+let ProposeValue (opp, businessCase, criteria) = {
     guard BusinessCase(String.trim(businessCase)) as stated else BusinessCaseMissesNeeds
     guard answersANeed(businessCase, opp.needs) else BusinessCaseMissesNeeds
 
@@ -955,7 +955,7 @@ let proposeValue (opp, businessCase, criteria) = {
         }
 }
 
-example proposeValue
+example ProposeValue
     | "a business case that restates a need is a business case, and the criteria are trimmed" :
         (acmeDiscovered, "  Invoicing takes three days today; automation removes them  ",
          [ "total cost", "   ", " support " ])
@@ -979,17 +979,17 @@ example proposeValue
 
 // A deal nobody can say yes to cannot advance. The set is attempted, so what answers "nobody" is
 // DecisionMakers' own non-empty invariant, asked of the set the ids actually make.
-behavior identifyDecisionMakers : (opp: ValueProposition, ids: List<ContactId>)
+behavior IdentifyDecisionMakers : (opp: ValueProposition, ids: List<ContactId>)
         -> IdDecisionMakers | NoDecisionMakers
     constructs IdDecisionMakers, DecisionMakers
 
-let identifyDecisionMakers (opp, ids) = {
+let IdentifyDecisionMakers (opp, ids) = {
     guard DecisionMakers(Set.fromList(ids)) as makers else NoDecisionMakers
 
     IdDecisionMakers { ...opp, decisionMakers = makers }
 }
 
-example identifyDecisionMakers
+example IdentifyDecisionMakers
     | "one person who can say yes is enough" :
         (acmeValued, [ ContactId("003000000000200") ])
         -> acmeIdentified
@@ -1005,11 +1005,11 @@ example identifyDecisionMakers
 
 // The champion has to be one of the people who can say yes. A champion outside that set is the classic
 // single-threaded deal, and naming it as a case is the cheapest thing this model does for a sales team.
-behavior assessPerception : (opp: IdDecisionMakers, champion: ContactId, risks: List<String>)
+behavior AssessPerception : (opp: IdDecisionMakers, champion: ContactId, risks: List<String>)
         -> PerceptionAnalysis | ChampionNotADecisionMaker
     constructs PerceptionAnalysis, PerceivedRisk
 
-let assessPerception (opp, champion, risks) = {
+let AssessPerception (opp, champion, risks) = {
     guard Set.contains(champion, opp.decisionMakers.value) else ChampionNotADecisionMaker
     PerceptionAnalysis
         { ...opp
@@ -1019,7 +1019,7 @@ let assessPerception (opp, champion, risks) = {
         }
 }
 
-example assessPerception
+example AssessPerception
     | "a champion among the decision makers moves the deal on, with the risks trimmed and blanks dropped" :
         (acmeIdentified, ContactId("003000000000200"), [ "  security review  ", "   " ])
         -> acmeChampioned
@@ -1033,16 +1033,16 @@ example assessPerception
 // A proposal dated after the close date is a deal that has already missed. The amount the quote states
 // arrives as an Amount and is carried from there: this behavior originates no figure, so it names none in
 // its `constructs`.
-behavior sendProposal : (opp: PerceptionAnalysis, number: QuoteNumber, on: Date, proposed: Amount)
+behavior SendProposal : (opp: PerceptionAnalysis, number: QuoteNumber, on: Date, proposed: Amount)
         -> ProposalPriceQuote | ProposalAfterCloseDate
     constructs ProposalPriceQuote
 
-let sendProposal (opp, number, on, proposed) = {
+let SendProposal (opp, number, on, proposed) = {
     guard Date.daysBetween(on, opp.closeDate) >= 0 else ProposalAfterCloseDate
     ProposalPriceQuote { ...opp, quoteNumber = number, proposedOn = on, proposedAmount = proposed }
 }
 
-example sendProposal
+example SendProposal
     | "a proposal sent before the close date is a quote" :
         (acmeChampioned, QuoteNumber("0Q0000000000001"), Date("2026-08-01"), Amount(4800000.00m))
         -> acmeQuoted
@@ -1064,12 +1064,12 @@ example sendProposal
 // it honest: PerceptionAnalysis has no quote number and no proposed amount, so the fields the withdrawal
 // invalidates are gone rather than left behind holding stale values. The spread narrows — the extra fields
 // a ProposalPriceQuote carries simply do not appear in what is built.
-behavior withdrawProposal : (opp: ProposalPriceQuote) -> PerceptionAnalysis
+behavior WithdrawProposal : (opp: ProposalPriceQuote) -> PerceptionAnalysis
     constructs PerceptionAnalysis
 
-let withdrawProposal (opp) = PerceptionAnalysis { ...opp }
+let WithdrawProposal (opp) = PerceptionAnalysis { ...opp }
 
-example withdrawProposal
+example WithdrawProposal
     | "pulling a quote leaves the deal where it stood before the proposal went out" :
         (acmeQuoted)
         -> acmeChampioned
@@ -1081,16 +1081,16 @@ example withdrawProposal
 
 // Opening a negotiation is stating a walk-away price. The guard discharges NegotiationReview's
 // cross-field invariant, so the state cannot exist with a floor above the ask.
-behavior openNegotiation : (opp: ProposalPriceQuote, on: Date, floor: Amount)
+behavior OpenNegotiation : (opp: ProposalPriceQuote, on: Date, floor: Amount)
         -> NegotiationReview | FloorAboveAsk
     constructs NegotiationReview
 
-let openNegotiation (opp, on, floor) = {
+let OpenNegotiation (opp, on, floor) = {
     guard Decimal.compare(floor.value, opp.amount.value) <= 0 else FloorAboveAsk
     NegotiationReview { ...opp, openedNegotiationOn = on, floorAmount = floor }
 }
 
-example openNegotiation
+example OpenNegotiation
     | "a walk-away price below the ask opens the negotiation" :
         (acmeQuoted, Date("2026-09-01"), Amount(4200000.00m))
         -> acmeInNegotiation
@@ -1116,10 +1116,10 @@ example openNegotiation
 // over a nullable floor that the other arm would have to pretend about.
 data BelowFloor = { floor: Amount, offered: Amount }
 
-behavior closeWon : (opp: Committed, on: Date, finalAmount: Amount) -> ClosedWon | BelowFloor
+behavior CloseWon : (opp: Committed, on: Date, finalAmount: Amount) -> ClosedWon | BelowFloor
     constructs ClosedWon, BelowFloor
 
-let closeWon (opp, on, finalAmount) =
+let CloseWon (opp, on, finalAmount) =
     match opp with
         | ProposalPriceQuote as p -> ClosedWon { ...p, closedOn = on, wonAmount = finalAmount }
         | NegotiationReview as n -> {
@@ -1128,7 +1128,7 @@ let closeWon (opp, on, finalAmount) =
             ClosedWon { ...n, closedOn = on, wonAmount = finalAmount }
         }
 
-example closeWon
+example CloseWon
     | "a quote has no floor, so it closes at whatever was agreed" :
         (acmeQuoted, Date("2026-09-20"), Amount(4500000.00m))
         -> acmeWon
@@ -1155,16 +1155,16 @@ example closeWon
 // rather than per stage. What a win/loss review reads first is the stage the deal was lost at, and it is
 // why ClosedLost carries a StageName rather than the state it came from: the state is gone, the fact of
 // how far it got is not.
-behavior closeLost : (opp: OpenOpportunity, on: Date, reason: LossReason) -> ClosedLost
+behavior CloseLost : (opp: OpenOpportunity, on: Date, reason: LossReason) -> ClosedLost
     constructs ClosedLost, StageName
 
-let closeLost (opp, on, reason) =
+let CloseLost (opp, on, reason) =
     ClosedLost { ...opp, closedOn = on, reason = reason, stageAtLoss = stageNameOf(opp) }
 
 // A row per open stage, because the stage the deal was lost at is the first thing a win/loss review reads
 // and it is the one field here that comes from a ten-arm match. The reasons differ from row to row so a
 // row that put the reason or the stage in the wrong field would not pass for its neighbour.
-example closeLost
+example CloseLost
     | "lost before anybody qualified it" :
         (acme, Date("2026-09-15"), CompetitorLoss { competitor = CompanyName("Rival KK") })
         -> ClosedLost { ...acme, closedOn = Date("2026-09-15")
@@ -1211,10 +1211,10 @@ data CompetitiveIntel = { rival: CompanyName }
 data Renurture       = { revisitOn: Date }
 data PriceReview     = { gap: Amount }
 
-behavior lossFollowUp : (lost: ClosedLost) -> CompetitiveIntel | Renurture | PriceReview | NoFollowUp
+behavior LossFollowUp : (lost: ClosedLost) -> CompetitiveIntel | Renurture | PriceReview | NoFollowUp
     constructs CompetitiveIntel, Renurture, PriceReview
 
-let lossFollowUp (lost) =
+let LossFollowUp (lost) =
     match lost.reason with
         | DisplacedLoss as d ->
             match d with
@@ -1230,7 +1230,7 @@ let lossFollowUp (lost) =
 // Five rows, one per leaf, because the follow-up is the reason the sum nests and a nesting nobody checks is
 // a nesting nobody trusts. Both displaced kinds name a rival; both abandoned kinds that come back name a
 // date, and they name different dates.
-example lossFollowUp
+example LossFollowUp
     | "a deal a competitor won produces competitive intelligence" :
         (ClosedLost { ...acmeLost, reason = CompetitorLoss { competitor = CompanyName("Rival KK") }
                     , stageAtLoss = StageName("Negotiation/Review") })
@@ -1256,21 +1256,21 @@ example lossFollowUp
                     , stageAtLoss = StageName("Negotiation/Review") })
         -> PriceReview { gap = Amount(200000.00m) }
 
-// === slipCloseDate ===
+// === SlipCloseDate ===
 // A close date pushed to the right is the most-watched signal in a pipeline review, so pushing one
 // produces a report rather than a quietly-updated field. Pulling it in, or leaving it where it is, is not a
 // slip and says so.
-behavior slipCloseDate : (opp: OpenOpportunity, newDate: Date) -> SlipReport | NotASlip
+behavior SlipCloseDate : (opp: OpenOpportunity, newDate: Date) -> SlipReport | NotASlip
     constructs SlipReport
 
-let slipCloseDate (opp, newDate) = {
+let SlipCloseDate (opp, newDate) = {
     let was = opp.closeDate
     let days = Date.daysBetween(was, newDate)
     guard days >= 1 else NotASlip
     SlipReport { id = opp.id, from = was, to = newDate, slippedDays = days }
 }
 
-example slipCloseDate
+example SlipCloseDate
     | "a date pushed to the right is a slip, and it says how far" :
         (acme, Date("2026-10-31"))
         -> SlipReport { id = OpportunityId("006000000000001"), from = Date("2026-09-30")
@@ -1312,22 +1312,22 @@ example slipCloseDate
         -> SlipReport { id = OpportunityId("006000000000001"), from = Date("2026-09-30")
                       , to = Date("2026-10-31"), slippedDays = 31 }
 
-// === summarizeWin, and the one composition ===
+// === SummarizeWin, and the one composition ===
 // Closing a deal and emitting the record commission and reporting read is one business operation, so the
 // two behaviors are routed by type. The composition carries its own rows: what no stage's example can
 // state is that a below-floor close leaves the main line and never reaches the summary, because that is
 // the routing and not either stage's rule.
-behavior summarizeWin : (won: ClosedWon) -> WinSummary
+behavior SummarizeWin : (won: ClosedWon) -> WinSummary
     constructs WinSummary
 
-let summarizeWin (won) =
+let SummarizeWin (won) =
     WinSummary { id = won.id
                , owner = won.owner
                , wonAmount = won.wonAmount
                , daysToClose = Date.daysBetween(won.openedOn, won.closedOn)
                }
 
-example summarizeWin
+example SummarizeWin
     | "the summary carries the amount the deal was won at, not the one it was asked at" :
         (acmeWon)
         -> WinSummary { id = OpportunityId("006000000000001")
@@ -1345,10 +1345,10 @@ example summarizeWin
                       , daysToClose = 31
                       }
 
-behavior closeAndSummarize = closeWon >-> summarizeWin
+behavior CloseAndSummarize = CloseWon >-> SummarizeWin
     -> WinSummary | BelowFloor
 
-example closeAndSummarize
+example CloseAndSummarize
     | "a deal closed at or above the floor is summarised" :
         (acmeInNegotiation, Date("2026-09-20"), Amount(4500000.00m))
         -> WinSummary { id = OpportunityId("006000000000001")
@@ -1367,7 +1367,7 @@ example closeAndSummarize
         (acmeInNegotiation, Date("2026-09-20"), Amount(3000000.00m))
         -> BelowFloor { floor = Amount(4200000.00m), offered = Amount(3000000.00m) }
 
-// === pipelineByStage: the aggregation ===
+// === PipelineByStage: the aggregation ===
 // Two folds with Map.updateOrInsert, over one list. The absent branch inserts this deal's own figure and the
 // present branch adds to it — writing a zero into the absent branch and adding afterwards would lose the
 // first deal of every stage, which is the mistake this shape exists to prevent.
@@ -1389,10 +1389,10 @@ let totalByStage (opps: List<Opportunity>): Map<StageName, Amount> =
                              acc),
               Map.empty, opps)
 
-behavior pipelineByStage : (opps: List<Opportunity>) -> StageBreakdown
+behavior PipelineByStage : (opps: List<Opportunity>) -> StageBreakdown
     constructs StageBreakdown, StageName, Amount
 
-let pipelineByStage (opps) = {
+let PipelineByStage (opps) = {
     let counts = countByStage(opps)
     StageBreakdown
         // Sorted by name, so "Closed Lost" comes first and "Value Proposition" last. The order a deal
@@ -1408,7 +1408,7 @@ let pipelineByStage (opps) = {
 // Two deals in one stage, so the second one is added to the first rather than replacing it, and a won deal
 // next to a lost one, so each is weighed by its own amount: what the won deal was won at, what the lost
 // deal was worth.
-example pipelineByStage
+example PipelineByStage
     | "deals are counted and totalled by stage, and the closed ones are not open" :
         ([ acme, acmeQualified, Qualification { ...acmeQualified, amount = Amount(1000000.00m) }, acmeWon, acmeLost ])
         -> StageBreakdown
@@ -1451,13 +1451,13 @@ example pipelineByStage
         ([ ])
         -> StageBreakdown { stages = [ ], count = Map.empty, total = Map.empty, openCount = 0 }
 
-// === topDeals ===
+// === TopDeals ===
 // Rank the open deals by what they are worth and keep the top n. The amounts have done their work once the
 // list is in order, so what comes back is the ids: a ranking is an order, not a table.
-behavior topDeals : (opps: List<Opportunity>, n: Int) -> DealRanking
+behavior TopDeals : (opps: List<Opportunity>, n: Int) -> DealRanking
     constructs DealRanking
 
-let topDeals (opps, n) =
+let TopDeals (opps, n) =
     DealRanking
         { deals = List.map(opp -> opp.id,
                            List.take(n, List.reverse(List.sortBy(opp -> opp.amount,
@@ -1466,7 +1466,7 @@ let topDeals (opps, n) =
 
 // Five deals with distinct ids and distinct amounts, so the order is the amounts' and not the input's. The
 // lost deal and the won deal are closed, and a ranking of what is still open leaves them out.
-example topDeals
+example TopDeals
     | "the biggest open deals come first, and a closed deal is not one of them, however big" :
         ([ Qualification { ...acmeQualified, id = OpportunityId("006000000000003"), amount = Amount(900000.00m) }
          , acmeLost
@@ -1513,7 +1513,7 @@ example topDeals
 // period with no closed deals has no win rate, which is a different statement from a rate of zero. That is
 // also why no outcome here is a DivisionByZero — the model does not carry a case it can never return, and
 // the guard is what earns that.
-behavior winRateOf : (closed: List<ClosedOpportunity>) -> WinRate | NoClosedDeals
+behavior WinRateOf : (closed: List<ClosedOpportunity>) -> WinRate | NoClosedDeals
     constructs WinRate, Probability
 
 let isWon (opp: ClosedOpportunity): Bool =
@@ -1521,7 +1521,7 @@ let isWon (opp: ClosedOpportunity): Bool =
         | ClosedWon  -> true
         | ClosedLost -> false
 
-let winRateOf (closed) = {
+let WinRateOf (closed) = {
     guard List.length(closed) >= 1 else NoClosedDeals
     let (won, lost) = List.partition(opp -> isWon(opp), closed)
     WinRate { rate = Probability(Rational.toInt(DOWN, List.length(won) * 100 / List.length(closed)))
@@ -1532,7 +1532,7 @@ let winRateOf (closed) = {
 
 // The rate is whole percent, rounded toward zero: one win in three is 33, not 34. Wins only and losses only
 // are the two ends of the Probability range, and a period with nothing closed is neither of them.
-example winRateOf
+example WinRateOf
     | "no closed deals has no win rate, which is not a rate of zero" :
         ([ ])
         -> NoClosedDeals

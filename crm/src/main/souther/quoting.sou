@@ -43,7 +43,7 @@ module example.quoting exposing (
     ApprovalChain,
     SubmitterNotInHierarchy,
     NoAuthorityAbove,
-    approvalChainFor,
+    ApprovalChainFor,
     NotSubmitted,
     AutoApproved,
     PendingApproval,
@@ -60,16 +60,16 @@ module example.quoting exposing (
     NeedsApproval,
     QuoteExpired,
     DiscountExposure,
-    buildQuote,
-    approvalNeeded,
-    submitForApproval,
-    decideApproval,
-    acceptQuote,
-    renewQuote,
-    discountExposureOf
+    BuildQuote,
+    ApprovalNeeded,
+    SubmitForApproval,
+    DecideApproval,
+    AcceptQuote,
+    RenewQuote,
+    DiscountExposureOf
 )
 import example.crm ( AccountId, UserId, Amount )
-import example.org ( RoleNode, RoleName, ReportingChain, NotInHierarchy, chainTo )
+import example.org ( RoleNode, RoleName, ReportingChain, NotInHierarchy, ChainTo )
 import example.pipeline ( OpportunityId, QuoteNumber, PerceptionAnalysis, acmeChampioned )
 
 // === Values ===
@@ -124,7 +124,7 @@ data QuoteLine =
 
 // One line per product, and at least one line. Both are properties of the list, so the list is named and
 // carries them; at the boundary it stays a bare JSON array. They are named because a caller departs by a
-// different case for each, and the attempt in `buildQuote` chooses that case by the name.
+// different case for each, and the attempt in `BuildQuote` chooses that case by the name.
 data QuoteLines = List<QuoteLine>
     invariant nonEmpty = List.length(value) >= 1
     invariant uniqueProducts = List.allDistinctBy(.product, value)
@@ -194,7 +194,7 @@ data DiscountExposure =
     , worst: DiscountRate
     }
 
-// === buildQuote ===
+// === BuildQuote ===
 // A quote for a deal nobody took through discovery is not a call anybody can write: the input is a
 // PerceptionAnalysis, which is the stage at which the risks have been recorded and a price is the next thing
 // the customer is waiting for.
@@ -229,14 +229,14 @@ let toLine (r: LineRequest): QuoteLine =
               , net = Amount(lineNet(r))
               }
 
-behavior buildQuote : (number: QuoteNumber, opp: PerceptionAnalysis, lines: List<LineRequest>,
+behavior BuildQuote : (number: QuoteNumber, opp: PerceptionAnalysis, lines: List<LineRequest>,
                        issuedOn: Date, validity: Int)
         -> Quote | NoLines | DuplicateProduct | ValidityOutOfRange
          | LineDiscountOverCap | BlendedDiscountOverCap
     constructs Quote, QuoteLine, QuoteLines, Quantity, UnitPrice, DiscountRate, Amount,
                ValidityDays
 
-let buildQuote (number, opp, lines, issuedOn, validity) = {
+let BuildQuote (number, opp, lines, issuedOn, validity) = {
     guard List.all(r -> r.quantity >= 1, lines) else NoLines
     guard withinLineCaps(lines) else LineDiscountOverCap
     guard withinBlendedCap(lines) else BlendedDiscountOverCap
@@ -263,7 +263,7 @@ let buildQuote (number, opp, lines, issuedOn, validity) = {
           }
 }
 
-// === buildQuote's decision table ===
+// === BuildQuote's decision table ===
 // Five rules in a stated order, and the rows below are the decision table: one row with everything
 // good, one row per rule with everything else held good, both sides of each numeric boundary, and
 // one row where two rules are broken at once — the row a prose spec never states. Guard order is
@@ -288,7 +288,7 @@ let platformLine = LineRequest { product = ProductCode("SW-1001"), name = Produc
 let supportLine  = LineRequest { product = ProductCode("SW-2002"), name = ProductName("Support plan")
                                , quantity = 1, listPrice = 100.00m, discount = 0.0m }
 
-example buildQuote
+example BuildQuote
     | "every rule holds, at the last day a validity may state" :
         (QuoteNumber("0Q0000000000001"), acmeChampioned, [ platformLine ], Date("2026-08-10"), 90)
         -> Quote { number = QuoteNumber("0Q0000000000001")
@@ -385,13 +385,13 @@ example buildQuote
                  , approval = NotSubmitted
                  }
 
-// === approvalNeeded: the authority matrix ===
+// === ApprovalNeeded: the authority matrix ===
 // Ten per cent is a rep's own call; past that somebody signs. The bands are the ones an enterprise sales org
 // runs, and the matrix reads the worst line rather than the blend, because that is the number an approver is
 // being asked about.
 //
 // The matrix is a helper because two behaviors read it, and it answers the list rather than the outcome:
-// what `approvalNeeded` says is whether approval is needed, and what submitting needs is the role.
+// what `ApprovalNeeded` says is whether approval is needed, and what submitting needs is the role.
 //
 // The worst discount is a fold from nought, not a maximum of the list: a quote's lines are never empty, so a
 // maximum would carry a case for "no lines" that no quote can reach.
@@ -407,10 +407,10 @@ let roleFor (quote: Quote): List<ApproverRole> = {
     else [ Cfo ]
 }
 
-behavior approvalNeeded : (quote: Quote) -> WithinAuthority | NeedsApproval
+behavior ApprovalNeeded : (quote: Quote) -> WithinAuthority | NeedsApproval
     constructs NeedsApproval, DiscountRate
 
-let approvalNeeded (quote) =
+let ApprovalNeeded (quote) =
     match List.get(0, roleFor(quote)) with
         | None      -> WithinAuthority
         | Some role -> NeedsApproval { role = role, worstDiscount = worstDiscountOf(quote.lines) }
@@ -503,7 +503,7 @@ let dayPassQuote = Quote { ...listPriceQuote
 // one step without a row noticing.
 let freeQuoteBase = quoteAt(DiscountRate(0.0m), Amount(10000.00m))
 
-example approvalNeeded
+example ApprovalNeeded
     | "a twentieth off is a rep's own call too" :
         (quoteAt(DiscountRate(0.05m), Amount(9500.00m)))
         -> WithinAuthority
@@ -571,7 +571,7 @@ example approvalNeeded
         (rejectedQuote)
         -> NeedsApproval { role = RegionalVp, worstDiscount = DiscountRate(0.21m) }
 
-// === approvalChainFor: who has to sign, in order ===
+// === ApprovalChainFor: who has to sign, in order ===
 // The discount says how far up the quote has to go; the org chart says who is up there. Neither knows the
 // other, and joining them here is the whole of an approval matrix — a table that in most systems is
 // maintained by hand and goes stale the week somebody is promoted.
@@ -594,14 +594,14 @@ let levelsFor (role: ApproverRole): Int =
         | RegionalVp   -> 2
         | Cfo          -> 3
 
-behavior approvalChainFor : (root: RoleNode, submitter: UserId, role: ApproverRole)
+behavior ApprovalChainFor : (root: RoleNode, submitter: UserId, role: ApproverRole)
         -> ApprovalChain | SubmitterNotInHierarchy | NoAuthorityAbove
     constructs ApprovalChain, SubmitterNotInHierarchy, NoAuthorityAbove
 
-// `chainTo` answers root-first and ends at the submitter, so reversing it and dropping the submitter
+// `ChainTo` answers root-first and ends at the submitter, so reversing it and dropping the submitter
 // leaves the people above them, nearest first — which is the order they sign in.
-let approvalChainFor (root, submitter, role) =
-    match chainTo(root, submitter) with
+let ApprovalChainFor (root, submitter, role) =
+    match ChainTo(root, submitter) with
         | NotInHierarchy -> SubmitterNotInHierarchy { submitter = submitter }
         | ReportingChain as line -> {
             let above = List.drop(1, List.reverse(line.steps))
@@ -612,26 +612,26 @@ let approvalChainFor (root, submitter, role) =
             ApprovalChain { role = role, approvers = List.take(needed, above) }
         }
 
-// === submitForApproval ===
+// === SubmitForApproval ===
 // Every state says what submitting means from there, which is what an exhaustive match over an attribute
 // buys: there is no state in which submitting quietly does nothing.
-behavior submitForApproval : (quote: Quote, on: Date, chain: ApprovalChain)
+behavior SubmitForApproval : (quote: Quote, on: Date, chain: ApprovalChain)
         -> Quote | AlreadySubmitted | NothingToApprove
-    // The role and the worst discount are what `approvalNeeded` built, carried through.
+    // The role and the worst discount are what `ApprovalNeeded` built, carried through.
     constructs Quote, PendingApproval
 
-// Whether this quote needs approving is `approvalNeeded`'s answer, so this behavior asks it rather than
+// Whether this quote needs approving is `ApprovalNeeded`'s answer, so this behavior asks it rather than
 // reading the matrix a second time: a behavior whose own requirement set is empty is called by name.
 //
 // The chain comes in already built, because who signs is settled before the quote moves and reading it at
 // submission would let the answer change between deciding it and recording it.
-let submitForApproval (quote, on, chain) =
+let SubmitForApproval (quote, on, chain) =
     match quote.approval with
         | PendingApproval -> AlreadySubmitted
         | Decided         -> AlreadySubmitted
         | AutoApproved    -> NothingToApprove
         | NotSubmitted    ->
-            match approvalNeeded(quote) with
+            match ApprovalNeeded(quote) with
                 | WithinAuthority     -> Quote { ...quote, approval = AutoApproved }
                 | NeedsApproval as n  ->
                     match List.get(0, chain.approvers) with
@@ -649,7 +649,7 @@ let acmeOrg = RoleNode { role = RoleName("CFO"), holder = UserId("u-cfo"), repor
         [ RoleNode { role = RoleName("Manager"), holder = UserId("u-manager"), reports =
             [ RoleNode { role = RoleName("Rep"), holder = UserId("u-rep"), reports = [] } ] } ] } ] }
 
-example approvalChainFor
+example ApprovalChainFor
     | "a manager-level discount is signed by the one person above the rep" :
         (acmeOrg, UserId("u-rep"), SalesManager)
         -> ApprovalChain { role = SalesManager, approvers = [ UserId("u-manager") ] }
@@ -679,7 +679,7 @@ example approvalChainFor
 let vpChain = ApprovalChain { role = RegionalVp,
                               approvers = [ UserId("u-manager"), UserId("u-vp") ] }
 
-example submitForApproval
+example SubmitForApproval
     | "a quote past the rep's authority goes to the first person on the chain, and keeps the rest" :
         (vpQuote, Date("2026-08-12"), vpChain)
         -> Quote { ...vpQuote
@@ -727,7 +727,7 @@ example submitForApproval
         (Quote { ...repQuote, approval = AutoApproved }, Date("2026-08-12"), vpChain)
         -> NothingToApprove
 
-// === decideApproval ===
+// === DecideApproval ===
 // A rejection with no reason is a thing approvers do and a thing the model refuses: the note is required, and
 // the requirement is a case rather than an abort because it is a form somebody has to fill in again.
 //
@@ -739,7 +739,7 @@ example submitForApproval
 //
 // A rejection anywhere stops it. One "no" is a decision, and asking the next person up would be asking them
 // to overrule somebody who has already said no, which is a conversation and not a workflow.
-behavior decideApproval : (quote: Quote, approver: UserId, on: Date, verdict: Verdict, note: String)
+behavior DecideApproval : (quote: Quote, approver: UserId, on: Date, verdict: Verdict, note: String)
         -> Quote | NotPending | RejectionNoteMissing | NotTheirDecision
     constructs Quote, ApprovedQuote, RejectedQuote, PendingApproval, RejectionNote,
                NotTheirDecision
@@ -757,7 +757,7 @@ let advance (quote: Quote, pending: PendingApproval, approver: UserId, on: Date)
                                                           , remaining =
                                                               List.drop(1, pending.remaining) } }
 
-let decideApproval (quote, approver, on, verdict, note) =
+let DecideApproval (quote, approver, on, verdict, note) =
     match quote.approval with
         | NotSubmitted    -> NotPending
         | AutoApproved    -> NotPending
@@ -784,7 +784,7 @@ let waitingOnManager = Quote { ...vpQuote
                                                           , remaining = [ UserId("u-vp") ] }
                              }
 
-example decideApproval
+example DecideApproval
     | "the first signature moves the quote to the next person, it does not approve it" :
         (waitingOnManager, UserId("u-manager"), Date("2026-08-12"), Approve, "")
         -> Quote { ...vpQuote
@@ -849,14 +849,14 @@ example decideApproval
         (rejectedQuote, UserId("u-vp"), Date("2026-08-12"), Reject, "margin too thin")
         -> NotPending
 
-// === acceptQuote ===
+// === AcceptQuote ===
 // Only an approved, unexpired quote is accepted, and both halves are one expression. The outer match reaches
 // Decided, the inner one reaches ApprovedQuote, and every other state is a case the caller has to handle
 // rather than a boolean it can read the wrong way round.
-behavior acceptQuote : (quote: Quote, on: Date) -> AcceptedQuote | QuoteExpired | ApprovalMissing
+behavior AcceptQuote : (quote: Quote, on: Date) -> AcceptedQuote | QuoteExpired | ApprovalMissing
     constructs AcceptedQuote, QuoteExpired
 
-let acceptQuote (quote, on) = {
+let AcceptQuote (quote, on) = {
     guard Date.daysBetween(on, quote.expiresOn) >= 0
         else QuoteExpired { expiredOn = quote.expiresOn
                           , daysLate = Date.daysBetween(quote.expiresOn, on) }
@@ -871,7 +871,7 @@ let acceptQuote (quote, on) = {
         | PendingApproval -> ApprovalMissing
 }
 
-example acceptQuote
+example AcceptQuote
     | "an approved quote inside its window is accepted" :
         (approvedQuote, Date("2026-09-01"))
         -> AcceptedQuote { number = QuoteNumber("0Q0000000000001"), acceptedOn = Date("2026-09-01")
@@ -910,14 +910,14 @@ example acceptQuote
         -> AcceptedQuote { number = QuoteNumber("0Q0000000000001"), acceptedOn = Date("2026-08-11")
                          , total = Amount(10000.00m) }
 
-// === renewQuote ===
+// === RenewQuote ===
 // An expired quote is re-issued, not edited, and re-issuing resets the approval: the discount is being stated
 // again, so the authority to state it has to be given again. A quote that has not expired is not renewed —
 // that is a case, because asking to renew a live quote is a mistake worth naming.
-behavior renewQuote : (quote: Quote, on: Date, validity: Int) -> Quote | StillValid | ValidityOutOfRange
+behavior RenewQuote : (quote: Quote, on: Date, validity: Int) -> Quote | StillValid | ValidityOutOfRange
     constructs Quote, ValidityDays
 
-let renewQuote (quote, on, validity) = {
+let RenewQuote (quote, on, validity) = {
     guard Date.daysBetween(quote.expiresOn, on) >= 1 else StillValid
     guard ValidityDays(validity) as days else ValidityOutOfRange
 
@@ -928,7 +928,7 @@ let renewQuote (quote, on, validity) = {
           }
 }
 
-example renewQuote
+example RenewQuote
     | "the day after it expired a quote is re-issued, and its approval starts again" :
         (approvedQuote, Date("2026-09-10"), 30)
         -> Quote { ...vpQuote, issuedOn = Date("2026-09-10"), expiresOn = Date("2026-10-10")
@@ -971,10 +971,10 @@ example renewQuote
         -> Quote { ...vpQuote, issuedOn = Date("2026-09-11"), expiresOn = Date("2026-09-12")
                  , approval = NotSubmitted }
 
-// === discountExposureOf ===
+// === DiscountExposureOf ===
 // What finance asks for at quarter end: how much revenue is sitting behind each approver's signature. The
 // three roles are unit data, so the role keys the map and no display string is written down beside them.
-// The behavior is `discountExposureOf` because `DiscountExposure` is the data it answers with, and a
+// The behavior is `DiscountExposureOf` because `DiscountExposure` is the data it answers with, and a
 // behavior generates a class from its name — the two cannot share the word.
 let pendingRoleOf (quote: Quote): List<ApproverRole> =
     match quote.approval with
@@ -992,17 +992,17 @@ let addQuoteToRole (acc: Map<ApproverRole, Amount>, quote: Quote): Map<ApproverR
                              sofar -> Amount(Decimal.add(sofar.value, quote.total.value)), inner),
               acc, pendingRoleOf(quote))
 
-behavior discountExposureOf : (quotes: List<Quote>) -> DiscountExposure
+behavior DiscountExposureOf : (quotes: List<Quote>) -> DiscountExposure
     constructs DiscountExposure, Amount, DiscountRate
 
-let discountExposureOf (quotes) =
+let DiscountExposureOf (quotes) =
     DiscountExposure
         { byRole = roleTotalsOf(quotes)
         , worst = Option.withDefault(DiscountRate(0.0m),
                                      List.max(List.map(q -> worstDiscountOf(q.lines), quotes)))
         }
 
-example discountExposureOf
+example DiscountExposureOf
     | "revenue is counted behind the role each pending quote is waiting on, and only those" :
         ([ waitingOnManager, pendingManagerQuote, Quote { ...waitingOnManager, total = Amount(7000.00m) }
          , pendingCfoQuote, approvedQuote, rejectedQuote, autoApprovedQuote, vpQuote ])

@@ -1,6 +1,6 @@
 // The HTTP boundary for one article.
 //
-// The two authorization rules here are the domain's, not this file's: updateArticle and deleteArticle
+// The two authorization rules here are the domain's, not this file's: UpdateArticle and DeleteArticle
 // each answer NotTheAuthor, and all the controller does is choose 403 for it. A boundary that tested
 // the author itself would be stating a rule the .sou already states, and the two would drift.
 //

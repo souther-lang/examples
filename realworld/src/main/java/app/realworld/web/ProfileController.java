@@ -2,7 +2,7 @@
 //
 // Every route reads a username out of the path, and the two things that can go wrong with one are
 // answered separately: text that is not a username at all is a decoder's refusal, and a username
-// nobody holds is what findUserByName answers. Both arrive as values, so both are folded here.
+// nobody holds is what FindUserByName answers. Both arrive as values, so both are folded here.
 package app.realworld.web;
 
 import blog.identity.CannotFollowSelf;
@@ -67,7 +67,7 @@ public class ProfileController {
 
     /**
      * {@code POST /api/profiles/{username}/follow}. Following yourself is the domain's refusal, not a
-     * check written here — follow answers CannotFollowSelf and this only chooses the status for it.
+     * check written here — Follow answers CannotFollowSelf and this only chooses the status for it.
      */
     @PostMapping("/api/profiles/{username}/follow")
     public ResponseEntity<Object> followProfile(Viewer viewer, @PathVariable("username") String username) {
