@@ -31,9 +31,9 @@ module example.catalog exposing (
     Requirement,
     Depth,
     Buildable,
-    Explode,
-    BomDepth,
-    BuildableFrom
+    explode,
+    bomDepth,
+    buildableFrom
 )
 import example.cart ( Sku )
 import List ( fold, isEmpty )
@@ -48,7 +48,7 @@ data Component =
     }
     invariant quantity >= 1
 
-// === Explode: the whole structure as a flat requirement ===
+// === explode: the whole structure as a flat requirement ===
 // What building `orderQuantity` kits takes, sku by sku, every level included. The multiplier carries
 // down: a desk takes four leg sets and a leg set takes eight bolts, so two desks take sixty-four
 // bolts and the arithmetic happens once per level rather than once per path.
@@ -63,7 +63,7 @@ data Requirement =
     , purchased: Set<Sku>
     }
 
-behavior Explode : (kit: Component, orderQuantity: Int) -> Requirement
+behavior explode : (kit: Component, orderQuantity: Int) -> Requirement
     constructs Requirement
 
 // The accumulator goes in and comes back, so the walk is one pass. `Map.updateOrInsert` adds to a sku already
@@ -79,7 +79,7 @@ let leavesOf (c: Component): Set<Sku> =
         then Set.singleton(c.sku)
         else fold((acc, p) -> Set.union(acc, leavesOf(p)), Set.empty, c.parts)
 
-let Explode (kit, orderQuantity) =
+let explode (kit, orderQuantity) =
     Requirement { need = needFrom(Map.empty, kit, orderQuantity), purchased = leavesOf(kit) }
 
 // A desk of four leg sets of eight bolts each. The fixture is written once and read by three
@@ -90,7 +90,7 @@ let desk = Component { sku = Sku("desk"), quantity = 1, parts =
         , Component { sku = Sku("foot"), quantity = 1, parts = [] } ] }
     , Component { sku = Sku("top"), quantity = 1, parts = [] } ] }
 
-example Explode
+example explode
     | "the multiplier carries down every level" :
         (desk, 2)
             -> Requirement { need = [ (Sku("desk"), 2), (Sku("leg-set"), 8), (Sku("bolt"), 64)
@@ -103,27 +103,27 @@ example Explode
         (Component { sku = Sku("chair"), quantity = 2, parts = [] }, 3)
             -> Requirement { need = [ (Sku("chair"), 6) ], purchased = [ Sku("chair") ] }
 
-// === BomDepth: how many levels there are ===
+// === bomDepth: how many levels there are ===
 // The number that decides the order requirements are netted in, and the one figure a flat structure
 // cannot answer. A leaf is one level.
 data Depth = Int
     invariant value >= 1
 
-behavior BomDepth : (kit: Component) -> Depth
+behavior bomDepth : (kit: Component) -> Depth
     constructs Depth
 
 let depthOf (c: Component): Int =
     1 + fold((acc, p) -> Int.max(acc, depthOf(p)), 0, c.parts)
 
-let BomDepth (kit) = Depth(depthOf(kit))
+let bomDepth (kit) = Depth(depthOf(kit))
 
-example BomDepth
+example bomDepth
     | "a bought part is one level" :
         (Component { sku = Sku("bolt"), quantity = 1, parts = [] }) -> Depth(1)
     | "a kit of a kit is three" : (desk) -> Depth(3)
 
-// === BuildableFrom: how many the stock on hand supports, and what runs out first ===
-// The recursion has already done its work by the time this runs: `Explode` flattened the structure,
+// === buildableFrom: how many the stock on hand supports, and what runs out first ===
+// The recursion has already done its work by the time this runs: `explode` flattened the structure,
 // so the question is a fold over the purchased skus and not a second walk. That is the shape to reach
 // for — walk once, answer many times — and it is why `Requirement` carries `purchased` rather than
 // leaving the caller to work out which lines are bought.
@@ -135,7 +135,7 @@ data Buildable =
     , limiting: Sku
     }
 
-behavior BuildableFrom : (kit: Component, onHand: Map<Sku, Int>) -> Buildable
+behavior buildableFrom : (kit: Component, onHand: Map<Sku, Int>) -> Buildable
     constructs Buildable
 
 // How many kits one purchased sku supports. Its per-kit need is at least one — every `quantity` is,
@@ -154,8 +154,8 @@ let supportedBy (perKit: Map<Sku, Int>, onHand: Map<Sku, Int>, sku: Sku): Int = 
 // `purchased` is never empty — a component with no parts is its own leaf — so the `None` arm is a
 // case the model has ruled out and `unreachable` says so, rather than a zero that would read as a
 // real answer about a real sku.
-let BuildableFrom (kit, onHand) = {
-    let requirement = Explode(kit, 1)
+let buildableFrom (kit, onHand) = {
+    let requirement = explode(kit, 1)
     let scarcest = List.sort(Set.toList(requirement.purchased))
         |> List.sortBy(sku -> supportedBy(requirement.need, onHand, sku))
         |> List.get(0)
@@ -165,7 +165,7 @@ let BuildableFrom (kit, onHand) = {
         | None -> unreachable "a component with no parts is its own purchased leaf"
 }
 
-example BuildableFrom
+example buildableFrom
     | "the scarcest purchased part decides it" :
         (desk, [ (Sku("bolt"), 100), (Sku("foot"), 12), (Sku("top"), 9) ])
             -> Buildable { count = 3, limiting = Sku("bolt") }

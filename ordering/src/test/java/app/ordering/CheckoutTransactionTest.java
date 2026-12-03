@@ -23,8 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Boots Spring for real ({@code @SpringBootTest}, RANDOM_PORT brings up embedded Tomcat), connects to
  * H2, and drives {@code POST /checkout} over real HTTP (Tomcat -> Jackson -> controller -> transaction
- * -> H2 -> JSON). It exercises the cross-module pipeline checkout = Quote {@code >->} Place: Quote
- * (example.cart) prices the cart with list combinators, Place (example.ordering) records and reserves
+ * -> H2 -> JSON). It exercises the cross-module pipeline checkout = quote {@code >->} place: quote
+ * (example.cart) prices the cart with list combinators, place (example.ordering) records and reserves
  * over the DB.
  *
  * <p>The load-bearing check is that reservation is all-or-nothing across the whole cart: when a later
@@ -118,7 +118,7 @@ class CheckoutTransactionTest {
 
     @Test
     void POST_invalidQuantity_returns422_fromTheDomain() throws Exception {
-        // quantity 0 decodes fine (quantity is a plain Int), but Quote's all(quantity >= 1) departs to
+        // quantity 0 decodes fine (quantity is a plain Int), but quote's all(quantity >= 1) departs to
         // InvalidQuantity — a domain outcome, not a decode failure.
         HttpResponse<String> res = postCheckout(cart(true, line("apple", 0, 150)));
 
@@ -130,7 +130,7 @@ class CheckoutTransactionTest {
 
     @Test
     void POST_closedCart_returns422_empty() throws Exception {
-        // open = false, so Quote prices nothing and departs to EmptyCart.
+        // open = false, so quote prices nothing and departs to EmptyCart.
         HttpResponse<String> res = postCheckout(cart(false, line("apple", 2, 150)));
 
         assertEquals(422, res.statusCode(), "empty cart -> 422");
@@ -161,7 +161,7 @@ class CheckoutTransactionTest {
     @DirtiesContext(methodMode = DirtiesContext.MethodMode.AFTER_METHOD)
     @Test
     void POST_platformFailure_passesThroughAs503_andRollsBack() throws Exception {
-        // ReserveStock's UPDATE throws (table gone); the exception is not folded into a case but passes
+        // reserveStock's UPDATE throws (table gone); the exception is not folded into a case but passes
         // through Souther to the boundary, whose @ExceptionHandler maps it to 503.
         dsl.execute("DROP TABLE stock");
 
@@ -169,7 +169,7 @@ class CheckoutTransactionTest {
 
         assertEquals(503, res.statusCode(), "platform failure -> 503");
         assertTrue(res.body().contains("database_unavailable"), res.body());
-        // RecordOrder's INSERTs ran, but the exception made TransactionTemplate auto-roll-back.
+        // recordOrder's INSERTs ran, but the exception made TransactionTemplate auto-roll-back.
         assertEquals(0, orderCount(), "recorded rows rolled back on the exception too");
         assertEquals(0, lineCount());
     }

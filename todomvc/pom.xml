@@ -8,7 +8,7 @@
     <artifactId>todomvc</artifactId>
     <description>
         TodoMVC done as data + invariant only: todomvc.sou states the shape of a Todo, the one rule a
-        title must hold, and the two pure view rules (VisibleTodos, RemainingCount). Every read and
+        title must hold, and the two pure view rules (visibleTodos, remainingCount). Every read and
         write behavior is left injected — no `let`, no fake, no example — because there is no domain
         rule behind them to prove; see PROMPT.md for the coding-agent brief that builds the CRUD
         boundary against schema.sql, and README.md for why the module stops here. The boundary's

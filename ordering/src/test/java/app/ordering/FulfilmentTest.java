@@ -21,10 +21,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Drives {@code POST /fulfilment} over real HTTP, which is one request across four Souther modules at
- * three import depths: cart's Quote, ordering's Place, inventory's Location, and shipping's PlanPicks
+ * three import depths: cart's quote, ordering's place, inventory's Location, and shipping's planPicks
  * (shipping imports inventory, which imports cart).
  *
- * <p>The load-bearing check is the pick order. {@code PlanPicks} sorts by {@code Location}, a
+ * <p>The load-bearing check is the pick order. {@code planPicks} sorts by {@code Location}, a
  * String-backed newtype, so the response walks the aisles in shelf order rather than in the order the
  * lines were sent — the ordering the language gives a newtype, arriving intact at the boundary.
  */

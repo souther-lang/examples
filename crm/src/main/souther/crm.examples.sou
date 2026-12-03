@@ -75,7 +75,7 @@ let toConvertViaCold = QualifiedLead
 let toConvertOnBadDomain = QualifiedLead
     { ...toConvertViaCold, reach = EmailOnly { email = EmailAddress("x@-bad.example.com") } }
 
-example ConvertLead
+example convertLead
     | "a clean conversion carries the lead's address to the contact and derives the account's domain" :
         (QualifiedLead { ...acmeQualifiedLead
                        , reach = EmailAndPhone { email = EmailAddress("cto@acme.example.com")
@@ -294,7 +294,7 @@ example ConvertLead
 // Screening is the same two rules, asked before anybody has been qualified. The two keys are what make
 // them two rules: an account is a company, so its key is the domain; a contact is a person, so its key is
 // the address.
-example ScreenForDuplicates
+example screenForDuplicates
     | "an account on the same domain is a possible duplicate" :
         (NewLead { ...acmeNew, reach = EmailOnly { email = EmailAddress("h@beta.example.com") } },
          betaOnFile, noContacts)

@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 /**
  * Drives whodunit.sou from the boundary. Clues arrive as neutral maps — the derived decoder reads
  * the {@code Clue} sum by its case name, and a unit case like a suspect crosses as a bare string —
- * and {@code Solve} answers with a case of its output union.
+ * and {@code solve} answers with a case of its output union.
  */
 class WhodunitTest {
 

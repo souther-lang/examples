@@ -1,16 +1,16 @@
 // The ordering half of the checkout example: the DB-backed, transactional side. It imports
 // example.cart's PricedCart — the multi-module case, two Souther modules compiled together in one
-// build with a value flowing from one to the other. Place is a `let` that `depends on` the two injected
+// build with a value flowing from one to the other. place is a `let` that `depends on` the two injected
 // DB behaviors, so it is also the showcase for `fake` + `example`: the record-then-reserve sequencing
 // is checked at compile time with the DB behaviors faked, no database involved. At run time the jOOQ
 // implementations are injected.
 //
-// The two modules are composed at the Java boundary, not by `>->`: cart's Quote and this module's
-// Place have different failure vocabularies (EmptyCart / InvalidQuantity vs OutOfStock), and a case
+// The two modules are composed at the Java boundary, not by `>->`: cart's quote and this module's
+// place have different failure vocabularies (EmptyCart / InvalidQuantity vs OutOfStock), and a case
 // from an already-compiled upstream module cannot implement a downstream module's sealed union — so
-// each behavior keeps its own single-module sealed output, and the boundary runs Quote, then Place.
+// each behavior keeps its own single-module sealed output, and the boundary runs quote, then place.
 //
-// It also carries a pure `Report`: given a RecordedOrder it sums the total, counts the lines and the
+// It also carries a pure `report`: given a RecordedOrder it sums the total, counts the lines and the
 // high-value ones, and lists the distinct skus — `distinct` being the showcase, the one combinator
 // that reads its growing [] accumulator with `member`.
 //
@@ -18,16 +18,16 @@
 // all of these types.
 // example.billing imports this module, so it writes an `exposing` list. The Spring/jOOQ boundary in
 // app.ordering names most of these across a package boundary, and both injected behaviors need what
-// they `constructs` exposed (E1305). `Report` and its SalesReport stay this module's own: nothing
+// they `constructs` exposed (E1305). `report` and its SalesReport stay this module's own: nothing
 // outside reads them, and an `example` reaches an unexposed type inside its own module.
 module example.ordering exposing (
     OrderId,
     RecordedOrder,
     ConfirmedOrder,
     OutOfStock,
-    RecordOrder,
-    ReserveStock,
-    Place
+    recordOrder,
+    reserveStock,
+    place
 )
 import List ( map, filter, distinct )
 import example.cart ( Sku, LineItem, PricedCart )
@@ -35,7 +35,7 @@ import example.cart ( Sku, LineItem, PricedCart )
 data OrderId = String
     invariant String.length(value) >= 1
 
-// What RecordOrder persists: the priced lines (imported from cart) plus the assigned order id.
+// What recordOrder persists: the priced lines (imported from cart) plus the assigned order id.
 data RecordedOrder =
     { orderId: OrderId
     , items: List<LineItem>
@@ -51,41 +51,41 @@ data ConfirmedOrder =
 // --- injected DB behaviors (no `let`; implementation comes from Java) ---
 // An injected behavior writes `constructs` for what it originates: the declaration is the input to
 // factory generation.
-behavior RecordOrder : (order: PricedCart) -> RecordedOrder
+behavior recordOrder : (order: PricedCart) -> RecordedOrder
     constructs RecordedOrder, OrderId
 
 // OutOfStock is the domain failure of reservation. A unit data (no fields) named in an output, so
 // this line is its declaration and it has no `data` line (8.4 unit-data); the injected Java
 // implementation builds it through the protected factory it inherits. A platform failure (DB down)
 // is not this — it is an exception the Java binding throws and Souther passes through (ADR-0029).
-behavior ReserveStock : (recorded: RecordedOrder) -> ConfirmedOrder | OutOfStock
+behavior reserveStock : (recorded: RecordedOrder) -> ConfirmedOrder | OutOfStock
     constructs ConfirmedOrder
 
-// --- Place: record then reserve, in one pipeline ---
+// --- place: record then reserve, in one pipeline ---
 // A `let` that `depends on` the two injected behaviors (they arrive as arguments after the business
 // input, in declaration order). Its input is cart's PricedCart. Sequencing two DB writes is what a
 // service method does, and being a `let` with a `depends on` is exactly what makes it fakeable below.
-behavior Place : (order: PricedCart) -> ConfirmedOrder | OutOfStock
-    depends on RecordOrder, ReserveStock
+behavior place : (order: PricedCart) -> ConfirmedOrder | OutOfStock
+    depends on recordOrder, reserveStock
 
-let Place (order, RecordOrder, ReserveStock) = ReserveStock(RecordOrder(order))
+let place (order, recordOrder, reserveStock) = reserveStock(recordOrder(order))
 
 // --- fake + example: the record-then-reserve sequencing, checked at compile time with no DB ---
-// Place `depends on` RecordOrder and ReserveStock, so an example of it supplies a fake for each: an
+// place `depends on` recordOrder and reserveStock, so an example of it supplies a fake for each: an
 // input->output table matched by value equality, with a `_` default. The input PricedCart is an
 // imported type; its fixture is decoded against example.cart. The happy row threads a real order id
 // through both fakes; the `_` rows drive the OutOfStock path.
-fake RecordOrder
+fake recordOrder
     | (PricedCart { items = [ LineItem { sku = Sku("apple"), quantity = 2, unitPrice = 150, weightGrams = 120 } ], total = 300, highValue = false })
         -> RecordedOrder { orderId = OrderId("order-1"), items = [ LineItem { sku = Sku("apple"), quantity = 2, unitPrice = 150, weightGrams = 120 } ], total = 300 }
     | _ -> RecordedOrder { orderId = OrderId("order-oos"), items = [], total = 0 }
 
-fake ReserveStock
+fake reserveStock
     | (RecordedOrder { orderId = OrderId("order-1"), items = [ LineItem { sku = Sku("apple"), quantity = 2, unitPrice = 150, weightGrams = 120 } ], total = 300 })
         -> ConfirmedOrder { orderId = OrderId("order-1"), total = 300 }
     | _ -> OutOfStock
 
-example Place
+example place
     | "records then reserves within one pipeline" :
         (PricedCart { items = [ LineItem { sku = Sku("apple"), quantity = 2, unitPrice = 150, weightGrams = 120 } ], total = 300, highValue = false })
         -> ConfirmedOrder { orderId = OrderId("order-1"), total = 300 }
@@ -93,12 +93,12 @@ example Place
         (PricedCart { items = [ LineItem { sku = Sku("apple"), quantity = 999, unitPrice = 150, weightGrams = 120 } ], total = 149850, highValue = true })
         -> OutOfStock
 
-// === Report: a pure sales summary over a recorded order ===
+// === report: a pure sales summary over a recorded order ===
 // distinct on the line skus, plus the total, the line count, and how many lines are high value. This
 // absorbs the old standalone `sales` example: distinct pulls the distinct skus out of the mapped line
 // list in first-seen order, which is the one combinator that reads its growing [] accumulator with
 // `member`. A pure behavior — no injected dependency — so its example needs no fake and is examined
-// directly, like cart's Quote.
+// directly, like cart's quote.
 data SalesReport =
     { total: Int
     , distinctSkus: List<String>
@@ -106,7 +106,7 @@ data SalesReport =
     , highValueLines: Int
     }
 
-behavior Report : (order: RecordedOrder) -> SalesReport
+behavior report : (order: RecordedOrder) -> SalesReport
     constructs SalesReport
 
 // A line's sku is a two-hop .sku.value; the field-getter .sku is single-hop, so a helper spells the
@@ -114,7 +114,7 @@ behavior Report : (order: RecordedOrder) -> SalesReport
 let skuName (i: LineItem) = i.sku.value
 let lineAmount (i: LineItem) = i.quantity * i.unitPrice
 
-let Report (order) =
+let report (order) =
     SalesReport {
         total = order.total,
         distinctSkus = distinct(map(skuName, order.items)),
@@ -122,7 +122,7 @@ let Report (order) =
         highValueLines = List.length(filter(i -> lineAmount(i) >= 1000, order.items))
     }
 
-example Report
+example report
     | "distinct skus, plus totals and the high-value line count" :
         (RecordedOrder { orderId = OrderId("order-1"), items =
             [ LineItem { sku = Sku("apple"), quantity = 2, unitPrice = 150, weightGrams = 120 }
@@ -156,17 +156,17 @@ example Report
             , total = 999 })
         -> SalesReport { total = 999, distinctSkus = [ "x" ], lineCount = 1, highValueLines = 0 }
 
-example RecordOrder
+example recordOrder
     | "order.highValue=true"  : (PricedCart { items = [], total = 0, highValue = true })
         -> RecordedOrder { orderId = OrderId("order-oos"), items = [], total = 0 }
     | "order.highValue=false" : (PricedCart { items = [], total = 0, highValue = false })
         -> RecordedOrder { orderId = OrderId("order-oos"), items = [], total = 0 }
 
 // === the contract with the orders and stock tables ===
-// ReserveStock is implemented outside, so these rows are what the outside world is held to: what the
-// conditional UPDATE answers per order. RecordOrder has no row on purpose: the id it hands back is a
+// reserveStock is implemented outside, so these rows are what the outside world is held to: what the
+// conditional UPDATE answers per order. recordOrder has no row on purpose: the id it hands back is a
 // random UUID minted by the insert, and a row can only name a value, not "some id".
-example ReserveStock
+example reserveStock
     | "every line within stock confirms the order under its id and total" :
         (RecordedOrder { orderId = OrderId("order-1"), items = [ LineItem { sku = Sku("apple"), quantity = 2, unitPrice = 150, weightGrams = 120 } ], total = 300 })
             -> ConfirmedOrder { orderId = OrderId("order-1"), total = 300 }

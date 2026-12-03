@@ -65,7 +65,7 @@ class IssueTrackerApiTest {
             .expectStatus().isOk()
             .expectBody().json("""{"name":"kawasima"}""")
 
-        // i-2 has no assignee: AssigneeOf takes its None arm, which the boundary folds to 204.
+        // i-2 has no assignee: assigneeOf takes its None arm, which the boundary folds to 204.
         client.get().uri("/issues/i-2/assignee").exchange().expectStatus().isNoContent()
     }
 
@@ -119,7 +119,7 @@ class IssueTrackerApiTest {
             .expectStatus().isBadRequest()
             .expectBody().json("""{"error":"no_labels"}""")
 
-        assertEquals(0, dsl.fetchCount(ISSUES, ID.eq("i-4")), "OpenIssue returned before writing")
+        assertEquals(0, dsl.fetchCount(ISSUES, ID.eq("i-4")), "openIssue returned before writing")
     }
 
     @Test

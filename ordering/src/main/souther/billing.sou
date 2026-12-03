@@ -54,11 +54,11 @@ module example.billing exposing (
     AgreedDiscount,
     CreditNote,
     ExceedsInvoice,
-    IssueInvoice,
-    Settle,
-    Ageing,
-    IssueCreditNote,
-    NetOfCredits
+    issueInvoice,
+    settle,
+    ageing,
+    issueCreditNote,
+    netOfCredits
 )
 import example.cart ( Sku, LineItem )
 import example.ordering ( OrderId, RecordedOrder )
@@ -66,7 +66,7 @@ import example.tax ( TaxRate, TaxBreakdown )
 import List ( map, filter, fold, foldRight, find, rangeInclusive, flatMap )
 
 // An invoice number: series, year, and a sequence within the year. It is assembled by this module
-// (see `IssueInvoice`) and also arrives from outside on a payment, so the format is an invariant
+// (see `issueInvoice`) and also arrives from outside on a payment, so the format is an invariant
 // rather than a convention held in the code that writes it.
 data InvoiceNo = String
     invariant String.matches("INV-[0-9]{4}-[0-9]{6}", value)
@@ -128,7 +128,7 @@ let onABusinessDay (calendar: PaymentCalendar, nominal: Date): Date =
         | PrecedingBusinessDay -> firstBusinessDay(calendar, nominal, 0 - 1)
         | FollowingBusinessDay -> firstBusinessDay(calendar, nominal, 1)
 
-// === UnpayableDueDates: the walk above, checked for a whole month in one example row ===
+// === unpayableDueDates: the walk above, checked for a whole month in one example row ===
 // `firstBusinessDay` looks at ten candidate days and the comment above it claims ten is more than
 // any run of closed days a calendar has. That claim is a property, and a property over a small
 // domain can be an example: enumerate every nominal date in a window crossed with the walking
@@ -147,14 +147,14 @@ let onABusinessDay (calendar: PaymentCalendar, nominal: Date): Date =
 
 data DueDateViolation = { rule: DueDateRule, nominal: Date, landed: Date }
 
-behavior UnpayableDueDates : (calendar: PaymentCalendar, from: Date, days: Int,
+behavior unpayableDueDates : (calendar: PaymentCalendar, from: Date, days: Int,
                               rules: List<DueDateRule>) -> List<DueDateViolation>
     constructs DueDateViolation, PaymentCalendar
 
 // Every nominal date from `from` through `days` more, under each rule given. The calendar's own
 // rule is not read: the sweep asks about the rules the caller names, whatever the trading agreement
 // says.
-let UnpayableDueDates (calendar, from, days, rules) =
+let unpayableDueDates (calendar, from, days, rules) =
     flatMap(rule -> {
         let ruled = PaymentCalendar { ...calendar, rule = rule }
         rangeInclusive(0, days)
@@ -167,7 +167,7 @@ let UnpayableDueDates (calendar, from, days, rules) =
         },
         rules)
 
-// === IssueInvoice: a recorded order and its tax become a statement ===
+// === issueInvoice: a recorded order and its tax become a statement ===
 // The number is built here rather than read: `String.padLeft` widens the sequence to six digits and
 // `String.join` puts the three parts together, and `InvoiceNo`'s invariant then checks the result —
 // the same check a number arriving on a payment gets. A sequence past six digits is rejected at
@@ -185,7 +185,7 @@ data Invoice =
     , gross: Amount
     }
 
-behavior IssueInvoice : (recorded: RecordedOrder, breakdown: TaxBreakdown, terms: Terms,
+behavior issueInvoice : (recorded: RecordedOrder, breakdown: TaxBreakdown, terms: Terms,
                          issuedOn: Date, sequence: Int, calendar: PaymentCalendar) -> Invoice
     constructs Invoice, InvoiceNo, Amount
 
@@ -216,7 +216,7 @@ let invoiceNumber (issuedOn: Date, sequence: Int): InvoiceNo =
 // honest: what cannot be read is asked for.
 let yearOf (issuedOn: Date): Int = 2026
 
-let IssueInvoice (recorded, breakdown, terms, issuedOn, sequence, calendar) =
+let issueInvoice (recorded, breakdown, terms, issuedOn, sequence, calendar) =
     Invoice {
         no = invoiceNumber(issuedOn, sequence),
         orderId = recorded.orderId,
@@ -234,7 +234,7 @@ let payerCalendar = PaymentCalendar { holidays = Set.fromList([ Date("2026-08-11
                                       rule = PrecedingBusinessDay }
 
 // The calendar that has no business day within ten days of the fifth of August: two working weeks of
-// closed weekdays, bracketed by weekends. Shared by the sweep below and by an `IssueInvoice` row.
+// closed weekdays, bracketed by weekends. Shared by the sweep below and by an `issueInvoice` row.
 let sixteenDayClosure = PaymentCalendar { holidays = Set.fromList(
                                             [ Date("2026-08-03"), Date("2026-08-04"), Date("2026-08-05")
                                             , Date("2026-08-06"), Date("2026-08-07"), Date("2026-08-10")
@@ -249,7 +249,7 @@ let sixteenDayClosure = PaymentCalendar { holidays = Set.fromList(
 // weekends: walking forward from inside that run finds nothing within ten days, so the nominal comes
 // back unwalked, and the row states the one violation. Walking backward from the same day still
 // escapes, which is why the preceding rule contributes no row.
-example UnpayableDueDates
+example unpayableDueDates
     | "every due date in an ordinary July lands on a day money moves" :
         (payerCalendar, Date("2026-07-01"), 30, [ PrecedingBusinessDay, FollowingBusinessDay ])
             -> [ ]
@@ -273,7 +273,7 @@ let penOrder = RecordedOrder { orderId = OrderId("ORD-6"), items =
     [ LineItem { sku = Sku("pen"), quantity = 1, unitPrice = 100, weightGrams = 10 } ], total = 100 }
 let penTax = TaxBreakdown { net = 100, rate = TaxRate(0.10m), rateLabel = "10%", tax = 10, gross = 110 }
 
-example IssueInvoice
+example issueInvoice
     | "a net-30 invoice states the order's amounts and falls due in thirty days" :
         (RecordedOrder { orderId = OrderId("ORD-1"), items =
             [ LineItem { sku = Sku("apple"), quantity = 3, unitPrice = 105, weightGrams = 120 } ], total = 315 }
@@ -358,7 +358,7 @@ example IssueInvoice
                          issuedOn = Date("2026-07-21"), dueOn = Date("2026-08-05"),
                          net = Amount(100.0m), tax = Amount(10.0m), gross = Amount(110.0m) }
 
-// === Settle: a payment against an invoice ===
+// === settle: a payment against an invoice ===
 // Three outcomes, and none of them is a failure: paid in full, paid short, paid over. `Decimal.compare`
 // decides which, `Decimal.subtract` says by how much, and `Date.daysBetween` says how early or late
 // the money arrived — a figure the collections side reads, so it is stated here rather than derived
@@ -376,10 +376,10 @@ data Settled = { invoiceNo: InvoiceNo, daysEarly: Int }
 data PartPaid = { invoiceNo: InvoiceNo, outstanding: Amount }
 data Overpaid = { invoiceNo: InvoiceNo, refundDue: Amount }
 
-behavior Settle : (invoice: Invoice, payment: Payment) -> Settled | PartPaid | Overpaid
+behavior settle : (invoice: Invoice, payment: Payment) -> Settled | PartPaid | Overpaid
     constructs Settled, PartPaid, Overpaid, Amount
 
-let Settle (invoice, payment) = {
+let settle (invoice, payment) = {
     let diff = Decimal.subtract(payment.amount.value, invoice.gross.value)
     let sign = Decimal.compare(payment.amount.value, invoice.gross.value)
     if sign == 0
@@ -390,7 +390,7 @@ let Settle (invoice, payment) = {
             else Overpaid { invoiceNo = invoice.no, refundDue = Amount(diff) }
 }
 
-example Settle
+example settle
     | "the exact amount, five days before it was due" :
         (Invoice { no = InvoiceNo("INV-2026-000042"), orderId = OrderId("ORD-1"),
                    issuedOn = Date("2026-07-25"), dueOn = Date("2026-08-24"),
@@ -430,7 +430,7 @@ example Settle
                     amount = Amount(1m) })
             -> Overpaid { invoiceNo = InvoiceNo("INV-2026-000042"), refundDue = Amount(1m) }
 
-// === Ageing: the ledger read by how late it is ===
+// === ageing: the ledger read by how late it is ===
 // Collections works from buckets, so the report states each one rather than a list the caller has to
 // bucket again. `List.filter` selects each band and `List.foldRight` sums it from the end — the direction
 // matters to nobody here, which is the point of showing it: the same sum is available walking either
@@ -448,7 +448,7 @@ data AgeingReport =
     , exposure: Amount
     }
 
-behavior Ageing : (invoices: List<Invoice>, today: Date, creditLimit: Amount) -> AgeingReport
+behavior ageing : (invoices: List<Invoice>, today: Date, creditLimit: Amount) -> AgeingReport
     constructs AgeingReport, Amount
 
 let daysLate (invoice: Invoice, today: Date): Int = Date.daysBetween(invoice.dueOn, today)
@@ -459,7 +459,7 @@ let totalOf (invoices: List<Invoice>): Decimal =
 let inBand (invoices: List<Invoice>, today: Date, from: Int, to: Int): List<Invoice> =
     filter(i -> daysLate(i, today) >= from && daysLate(i, today) < to, invoices)
 
-let Ageing (invoices, today, creditLimit) = {
+let ageing (invoices, today, creditLimit) = {
     let late = map(i -> daysLate(i, today), invoices)
     let worst = fold((acc, d) -> Int.max(acc, d), 0, late)
     let outstanding = totalOf(invoices)
@@ -472,7 +472,7 @@ let Ageing (invoices, today, creditLimit) = {
     }
 }
 
-example Ageing
+example ageing
     | "three invoices land in three bands, and the worst is the oldest" :
         ([ Invoice { no = InvoiceNo("INV-2026-000001"), orderId = OrderId("ORD-1"),
                      issuedOn = Date("2026-07-01"), dueOn = Date("2026-08-24"),
@@ -552,13 +552,13 @@ example Ageing
                               overdue60 = Amount(0.0m), worstDaysLate = 0,
                               exposure = Amount(0.0m) }
 
-// === IssueCreditNote: a correction is a document of its own ===
+// === issueCreditNote: a correction is a document of its own ===
 // An invoice states an amount on a day, and a mistake does not make that statement un-made: the
 // customer has a copy, the tax authority has a copy, and the month it fell in may already be closed.
 // So nothing here rewrites an `Invoice`. A price error becomes a credit note against it, carrying the
 // reason, and what the customer owes now is the invoice folded together with its credit notes.
 //
-// That is why `Invoice` has no `cancelled` flag and no `revisedGross`, and why `NetOfCredits` takes
+// That is why `Invoice` has no `cancelled` flag and no `revisedGross`, and why `netOfCredits` takes
 // the notes rather than reading a field. The alternative — updating the invoice — makes the amount
 // depend on when it was read, and makes "what did we bill in July" a question the data cannot answer.
 //
@@ -584,7 +584,7 @@ data ExceedsInvoice =
     , asked: Amount
     }
 
-behavior IssueCreditNote : (invoice: Invoice, existing: List<CreditNote>, reason: CreditReason,
+behavior issueCreditNote : (invoice: Invoice, existing: List<CreditNote>, reason: CreditReason,
                             net: Amount, tax: Amount, issuedOn: Date, sequence: Int)
     -> CreditNote | ExceedsInvoice
     constructs CreditNote, ExceedsInvoice, InvoiceNo, Amount
@@ -594,7 +594,7 @@ let creditedSoFar (existing: List<CreditNote>): Decimal =
 
 // What has been credited already, what is left of the invoice, and what this note asks for: three
 // names, because the rule being stated is the comparison between them.
-let IssueCreditNote (invoice, existing, reason, net, tax, issuedOn, sequence) = {
+let issueCreditNote (invoice, existing, reason, net, tax, issuedOn, sequence) = {
     let credited = creditedSoFar(existing)
     let remaining = Decimal.subtract(invoice.gross.value, credited)
     let asked = Decimal.add(net.value, tax.value)
@@ -608,17 +608,17 @@ let IssueCreditNote (invoice, existing, reason, net, tax, issuedOn, sequence) = 
 // What the customer owes now. The invoice is untouched, so this is a fold and not a field, and it is
 // clamped at zero for the same reason an `Amount` is never negative: over-credited is a state this
 // module refuses to enter, so a figure that reached it would be reporting something that cannot be.
-behavior NetOfCredits : (invoice: Invoice, notes: List<CreditNote>) -> Amount
+behavior netOfCredits : (invoice: Invoice, notes: List<CreditNote>) -> Amount
     constructs Amount
 
-let NetOfCredits (invoice, notes) =
+let netOfCredits (invoice, notes) =
     Amount(Decimal.max(0.0m, Decimal.subtract(invoice.gross.value, creditedSoFar(notes))))
 
 let julyInvoice = Invoice { no = InvoiceNo("INV-2026-000042"), orderId = OrderId("ORD-1"),
                             issuedOn = Date("2026-07-25"), dueOn = Date("2026-08-24"),
                             net = Amount(315.0m), tax = Amount(31.0m), gross = Amount(346.0m) }
 
-example IssueCreditNote
+example issueCreditNote
     | "a price error is credited against the invoice that stated it" :
         (julyInvoice, [], PriceError, Amount(100.0m), Amount(10.0m), Date("2026-08-03"), 43)
             -> CreditNote { no = InvoiceNo("INV-2026-000043"), against = InvoiceNo("INV-2026-000042"),
@@ -680,7 +680,7 @@ example IssueCreditNote
                                 alreadyCredited = Amount(0m), remaining = Amount(0m),
                                 asked = Amount(1m) }
 
-example NetOfCredits
+example netOfCredits
     | "an invoice with no credit notes owes what it states" : (julyInvoice, []) -> Amount(346.0m)
     | "a credit note takes its gross off what is owed, and the invoice still says 346" :
         (julyInvoice

@@ -1,4 +1,4 @@
-// The jOOQ implementation of the injected behavior ReserveStock. It extends the generated abstract
+// The jOOQ implementation of the injected behavior reserveStock. It extends the generated abstract
 // base ReserveStock (Behavior<RecordedOrder, ReserveStockResult>, where the result is
 // ConfirmedOrder | OutOfStock). It reserves stock for every line of the order; if any single line is
 // short, it returns OutOfStock and writes nothing further.

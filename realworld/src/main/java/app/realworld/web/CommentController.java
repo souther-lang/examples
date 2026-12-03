@@ -1,7 +1,7 @@
 // The HTTP boundary for comments.
 //
 // Writing one goes straight to the injected write, because commenting has no rule for the domain to
-// decide. Deleting one goes through DeleteComment, because it has exactly one — and the asymmetry
+// decide. Deleting one goes through deleteComment, because it has exactly one — and the asymmetry
 // between the two routes is the same asymmetry the .sou has.
 package app.realworld.web;
 

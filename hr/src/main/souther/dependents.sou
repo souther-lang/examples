@@ -73,8 +73,8 @@ module example.dependents exposing (
     UnderSixteen,
     TaxDependencyBlocked,
     dependantIncomeCeiling,
-    QualifyAsInsuranceDependant,
-    ClassifyTaxDependant
+    qualifyAsInsuranceDependant,
+    classifyTaxDependant
 )
 
 import example.employee ( PersonalName, PersonName, KanaName, Yen, attainedAgeOn )
@@ -247,7 +247,7 @@ let insuranceBlockers (person: DependantPerson, tie: RelativeTie, revenue: Annua
        | revenue >= insuranceRevenueCeiling(person, on) ]
     ++ supportBlockers(tie.cohabitation, revenue, insuredRevenue)
 
-behavior QualifyAsInsuranceDependant : (
+behavior qualifyAsInsuranceDependant : (
     person:         DependantPerson,
     tie:            RelativeTie,
     revenue:        AnnualRevenue,
@@ -257,7 +257,7 @@ behavior QualifyAsInsuranceDependant : (
     constructs InsuranceDependant, InsuranceDependencyBlocked, AnnualRevenue,
                RevenueOverCeiling, RevenueOverHalfOfInsured, RevenueOverRemittance
 
-let QualifyAsInsuranceDependant (person, tie, revenue, insuredRevenue, on) =
+let qualifyAsInsuranceDependant (person, tie, revenue, insuredRevenue, on) =
     if InsuranceDependencyBlocked
         { reasons = insuranceBlockers(person, tie, revenue, insuredRevenue, on) } as blocked
     then blocked
@@ -345,7 +345,7 @@ let taxCategoryOf (person: DependantPerson, tie: RelativeTie, on: Date): Dependa
     else GeneralDependant
 }
 
-behavior ClassifyTaxDependant : (
+behavior classifyTaxDependant : (
     person: DependantPerson,
     tie:    RelativeTie,
     income: TotalIncome,
@@ -353,7 +353,7 @@ behavior ClassifyTaxDependant : (
 ) -> TaxDependant | TaxDependencyBlocked
     constructs TaxDependant, TaxDependencyBlocked, IncomeOverTaxCeiling
 
-let ClassifyTaxDependant (person, tie, income, on) =
+let classifyTaxDependant (person, tie, income, on) =
     if TaxDependencyBlocked { reasons = taxBlockers(person, tie, income, on) } as blocked
     then blocked
     else TaxDependant { category = taxCategoryOf(person, tie, on) }
@@ -387,7 +387,7 @@ let motherApart  = RelativeTie
     , cohabitation = LivingApart { annualRemittance = Yen(1200000) }
     }
 
-example QualifyAsInsuranceDependant
+example qualifyAsInsuranceDependant
     | "a spouse earning 1.2 million against a 6 million earner is under both bounds" :
         (hanako, spouseAtHome, AnnualRevenue(1200000), AnnualRevenue(6000000), Date("2026-07-01"))
         -> InsuranceDependant { appliedCeiling = AnnualRevenue(1300000) }
@@ -1137,7 +1137,7 @@ example QualifyAsInsuranceDependant
     )
         -> InsuranceDependencyBlocked
 
-example ClassifyTaxDependant
+example classifyTaxDependant
     | "a child of twenty-one with no income is a specified dependant" :
         (taro, childAtHome, TotalIncome(0), Date("2026-12-31"))
         -> TaxDependant { category = SpecifiedDependant }

@@ -1,14 +1,14 @@
-// The pricing half of the checkout example, kept in its own module. `Quote` is pure: it prices a
+// The pricing half of the checkout example, kept in its own module. `quote` is pure: it prices a
 // cart with the list combinators map / filter / fold / all / any and the empty list [] — none of
 // which is built in; souther.list derives them from fold (ADR-0028), fold being the one privileged
 // loop. This module has no injected behavior and no `let` with a `depends on`, so its `example`s need no
 // `fake` — a pure behavior is examined directly.
 //
-// example.ordering imports this module (`import example.cart (...)`) and composes `Quote >-> Place`
+// example.ordering imports this module (`import example.cart (...)`) and composes `quote >-> place`
 // across the two modules. Both .sou under src/main/souther are compiled together by one processor
 // run, so the cross-module import resolves at build time.
 // exposing lists the module's cross-module interface (like an .mli / .d.ts): example.ordering
-// imports some of these, and the Java boundary references the rest (it matches Quote's EmptyCart /
+// imports some of these, and the Java boundary references the rest (it matches quote's EmptyCart /
 // InvalidQuantity cases when checkout departs). A module with no exposing exports nothing to import.
 module example.cart exposing (
     Sku,
@@ -17,7 +17,7 @@ module example.cart exposing (
     PricedCart,
     EmptyCart,
     InvalidQuantity,
-    Quote
+    quote
 )
 import List ( map, filter, fold, all, any, length )
 
@@ -39,8 +39,8 @@ data Cart =
     , items: List<LineItem>
     }
 
-// The success case carries the priced lines forward: example.ordering's RecordOrder persists them,
-// so `Quote`'s output has to hold the items, not just a summary. `total` and `highValue` are the
+// The success case carries the priced lines forward: example.ordering's recordOrder persists them,
+// so `quote`'s output has to hold the items, not just a summary. `total` and `highValue` are the
 // summary the boundary shows.
 data PricedCart =
     { items: List<LineItem>
@@ -51,10 +51,10 @@ data InvalidQuantity = { invalidCount: Int }
 
 // EmptyCart carries no fields, and the output below is where it is named — so it has no `data` line
 // of its own (8.4 unit-data). It is exposed and matched at the boundary like any other case.
-behavior Quote : (c: Cart) -> PricedCart | EmptyCart | InvalidQuantity
+behavior quote : (c: Cart) -> PricedCart | EmptyCart | InvalidQuantity
     constructs PricedCart, InvalidQuantity
 
-let Quote (c) = {
+let quote (c) = {
     guard length(activeItems(c)) >= 1 else EmptyCart
     guard all(i -> i.quantity >= 1, activeItems(c))
         else InvalidQuantity { invalidCount = length(filter(i -> i.quantity < 1, activeItems(c))) }
@@ -73,8 +73,8 @@ let activeItems (c: Cart) = if c.open then c.items else []
 let lineAmount (i: LineItem) = i.quantity * i.unitPrice
 let subtotal (xs: List<LineItem>) = fold((acc, x) -> acc + x, 0, map(lineAmount, xs))
 
-// A pure behavior is examined with no fake. The threshold cases fix which arm Quote takes.
-example Quote
+// A pure behavior is examined with no fake. The threshold cases fix which arm quote takes.
+example quote
     | "all lines valid -> a priced cart" :
         (Cart { open = true, items =
             [ LineItem { sku = Sku("apple"), quantity = 2, unitPrice = 150, weightGrams = 120 }

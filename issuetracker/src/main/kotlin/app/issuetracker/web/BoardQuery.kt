@@ -1,4 +1,4 @@
-// The read side. CountByLabel and TopLabels are pure behaviors over a whole Board, so something has to
+// The read side. countByLabel and topLabels are pure behaviors over a whole Board, so something has to
 // assemble that Board from storage — and unlike a label change, a summary makes no decision that the
 // domain needs to be in on. So it is not an injected behavior: the boundary reads the rows and builds
 // the Board through the derived decoder, then hands it to the pure behavior.

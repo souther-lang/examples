@@ -15,10 +15,10 @@
         The checkout example, and the multi-module case: two Souther modules (example.cart and
         example.ordering) live under src/main/souther and are compiled together in one build, with
         ordering importing cart's PricedCart. cart.sou prices a cart purely with list combinators
-        (Quote). ordering.sou records and reserves over the DB (Place), and shows `fake` + `example`:
-        Place's record-then-reserve sequencing is checked at compile time with the injected behaviors
-        faked, no database involved. The two modules are composed at the Java boundary (Quote, then
-        Place for a priced cart) — each keeps its own single-module sealed output. The generated types
+        (quote). ordering.sou records and reserves over the DB (place), and shows `fake` + `example`:
+        place's record-then-reserve sequencing is checked at compile time with the injected behaviors
+        faked, no database involved. The two modules are composed at the Java boundary (quote, then
+        place for a priced cart) — each keeps its own single-module sealed output. The generated types
         are used from Spring Boot + jOOQ boundary code: it actually starts Boot, connects to H2, and
         shows transaction control. When a later line of the order is out of stock, the recorded rows
         and the earlier lines' stock decrements all roll back (programmatic setRollbackOnly). A failure

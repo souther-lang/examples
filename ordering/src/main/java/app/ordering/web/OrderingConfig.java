@@ -29,12 +29,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Wires the Souther generated code from both modules to Spring. DataSource / DSLContext /
  * TransactionManager and schema.sql execution are all left to Spring Boot autoconfig
  * ({@code spring-boot-starter-jooq} + H2). What is added here is the generated-side beans (cart's
- * pure Quote, ordering's injected implementations, and the bound Place pipeline) and the programmatic
+ * pure quote, ordering's injected implementations, and the bound place pipeline) and the programmatic
  * transaction tool ({@link TransactionTemplate}).
  *
  * <p>The autoconfig DSLContext goes through a {@code TransactionAwareDataSourceProxy}, so every jOOQ
  * statement uses the connection Spring bound to the thread's transaction. That is why the recorded
- * rows (RecordOrder) and the stock decrements (ReserveStock) share one transaction and roll back
+ * rows (recordOrder) and the stock decrements (reserveStock) share one transaction and roll back
  * together.
  */
 @Configuration(proxyBeanMethods = false)
@@ -73,9 +73,9 @@ public class OrderingConfig {
     }
 
     /**
-     * The bound pipeline Place. It requires {@code {RecordOrder, ReserveStock}}, supplied here through
+     * The bound pipeline place. It requires {@code {recordOrder, reserveStock}}, supplied here through
      * {@code Place.bind} (spec 19.5). Its input is cart's PricedCart — the value the boundary hands it
-     * after Quote prices the cart.
+     * after quote prices the cart.
      */
     @Bean
     public Place place(RecordOrder recordOrder, ReserveStock reserveStock) {
@@ -83,7 +83,7 @@ public class OrderingConfig {
     }
 
     /**
-     * shipping's pick planning. Pure, like Quote — it reads a shelf map the boundary hands it rather
+     * shipping's pick planning. Pure, like quote — it reads a shelf map the boundary hands it rather
      * than a warehouse, so nothing is injected. It is the deepest module in this project (shipping ->
      * inventory -> cart) and needs no more wiring than the shallowest.
      */
@@ -107,7 +107,7 @@ public class OrderingConfig {
     }
 
     /** The same schedule read a second way: the tax total shared out over the lines, adding up to
-     *  what {@code TaxFor} states. */
+     *  what {@code taxFor} states. */
     @Bean
     public AllocateTax allocateTax(ScheduleOf scheduleOf) {
         return AllocateTax.bind(scheduleOf);

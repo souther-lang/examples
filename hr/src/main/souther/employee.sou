@@ -87,14 +87,14 @@ module example.employee exposing (
     scheduledWage,
     ageOn,
     attainedAgeOn,
-    Hire,
-    BeginLeave,
+    hire,
+    beginLeave,
     LeaveBeforeHire,
-    ReturnFromLeave,
+    returnFromLeave,
     ReturnBeforeLeave,
-    Separate,
+    separate,
     SeparationBeforeHire,
-    VerifyMyNumber,
+    verifyMyNumber,
     MyNumberVerified,
     CheckDigitMismatch
 )
@@ -129,7 +129,7 @@ data KanaName = String
     invariant String.matches("[ｦ-ﾟァ-ヴー 　]+", value)
 
 // Why: a My Number is twelve digits, the twelfth being a check digit. Only the *length and script* are
-// an invariant; the check digit is a fold and an invariant may not fold, so VerifyMyNumber below is
+// an invariant; the check digit is a fold and an invariant may not fold, so verifyMyNumber below is
 // where that rule lives.
 data MyNumber = String
     invariant String.matches("[0-9]{12}", value)
@@ -346,15 +346,15 @@ let attainedAgeOn (birthday: Date, on: Date): Int =
 
 // === The transitions ===
 
-behavior Hire : (prospect: Prospective) -> Employed
+behavior hire : (prospect: Prospective) -> Employed
     constructs Employed
 
-let Hire (prospect) = Employed { ...prospect, hiredOn = prospect.hireOn }
+let hire (prospect) = Employed { ...prospect, hiredOn = prospect.hireOn }
 
-behavior BeginLeave : (employee: Employed, kind: LeaveKind, from: Date) -> OnLeave | LeaveBeforeHire
+behavior beginLeave : (employee: Employed, kind: LeaveKind, from: Date) -> OnLeave | LeaveBeforeHire
     constructs OnLeave
 
-let BeginLeave (employee, kind, from) = {
+let beginLeave (employee, kind, from) = {
     // The guard discharges OnLeave's invariant, which would otherwise abort — and an abort is not
     // something a boundary can tell anybody about. A leave dated before the hire is a data-entry error
     // the system does report.
@@ -362,10 +362,10 @@ let BeginLeave (employee, kind, from) = {
     OnLeave { ...employee, leave = kind, leaveFrom = from }
 }
 
-behavior ReturnFromLeave : (employee: OnLeave, on: Date) -> Employed | ReturnBeforeLeave
+behavior returnFromLeave : (employee: OnLeave, on: Date) -> Employed | ReturnBeforeLeave
     constructs Employed
 
-let ReturnFromLeave (employee, on) = {
+let returnFromLeave (employee, on) = {
     guard Date.daysBetween(employee.leaveFrom, on) >= 0 else ReturnBeforeLeave
     Employed { ...employee }
 }
@@ -376,11 +376,11 @@ let ReturnFromLeave (employee, on) = {
 //
 // The guard reads `employee.hiredOn` off the sum and the construction spreads the same shared part, so
 // what the behavior states is the rule and nothing about which active state the employee was in.
-behavior Separate : (employee: ActiveEmployee, on: Date, reason: SeparationReason)
+behavior separate : (employee: ActiveEmployee, on: Date, reason: SeparationReason)
         -> Separated | SeparationBeforeHire
     constructs Separated
 
-let Separate (employee, on, reason) = {
+let separate (employee, on, reason) = {
     guard Date.daysBetween(employee.hiredOn, on) >= 0 else SeparationBeforeHire
     Separated { ...employee, separatedOn = on, reason = reason }
 }
@@ -406,9 +406,9 @@ let expectedCheckDigit (body: List<Int>): Int = {
     if r <= 1 then 0 else 11 - r
 }
 
-behavior VerifyMyNumber : (number: MyNumber) -> MyNumberVerified | CheckDigitMismatch
+behavior verifyMyNumber : (number: MyNumber) -> MyNumberVerified | CheckDigitMismatch
 
-let VerifyMyNumber (number) = {
+let verifyMyNumber (number) = {
     let codes = String.codePoints(number.value)
     let body = List.take(11, codes)
     let check = List.drop(11, codes)
@@ -421,7 +421,7 @@ let VerifyMyNumber (number) = {
         | None   -> unreachable "the invariant proved twelve digits, so the twelfth is there"
 }
 
-example VerifyMyNumber
+example verifyMyNumber
     | "a number whose check digit is the one the fold computes verifies" :
         (MyNumber("123456789018")) -> MyNumberVerified
     | "transposing two digits changes the weighted sum, so the check digit no longer agrees" :
@@ -511,7 +511,7 @@ let taroOnLeave = OnLeave { ...taroEmployed, leave = SickLeave, leaveFrom = Date
 let partTimeOnLeave = OnLeave { ...partTimeEmployed, leave = ChildcareLeave, leaveFrom = Date("2025-06-01") }
 let executiveOnLeave = OnLeave { ...executiveEmployed, leave = CaregiverLeave, leaveFrom = Date("2026-01-15") }
 
-example Hire
+example hire
     | "a prospective hire becomes an employee hired on the day the offer says" :
         (satoProspective) -> satoEmployed
     | "a man on a fixed-term contract keeps every term of it when he is hired" :
@@ -536,7 +536,7 @@ example Hire
         (Prospective { ...satoCommon, remuneration = MonthlyRemuneration { ...satoPay, variableAllowances = Yen(1000000000000) }, hireOn = Date("2026-04-01") })
         -> Employed { ...satoCommon, remuneration = MonthlyRemuneration { ...satoPay, variableAllowances = Yen(1000000000000) }, hiredOn = Date("2026-04-01") }
 
-example BeginLeave
+example beginLeave
     | "a leave that starts after the hire is recorded with its kind and start" :
         (satoEmployed, MaternityLeave, Date("2026-09-01")) -> satoOnLeave
     | "a leave that starts on the hire day is not before it" :
@@ -550,7 +550,7 @@ example BeginLeave
     | "a leave dated years before the hire is reported the same way" :
         (taroEmployed, SickLeave, Date("2019-01-01")) -> LeaveBeforeHire
 
-example ReturnFromLeave
+example returnFromLeave
     | "returning after the leave began gives back an employee hired on the same day" :
         (satoOnLeave, Date("2027-03-01")) -> satoEmployed
     | "returning on the day the leave began is not before it" :
@@ -566,7 +566,7 @@ example ReturnFromLeave
     | "returning years before the leave began is reported the same way" :
         (satoOnLeave, Date("2020-01-01")) -> ReturnBeforeLeave
 
-example Separate
+example separate
     | "an employee at work who retires is separated on that day for that reason" :
         (satoEmployed, Date("2027-03-31"), MandatoryRetirement)
         -> Separated { ...satoEmployed, separatedOn = Date("2027-03-31"), reason = MandatoryRetirement }

@@ -1,6 +1,6 @@
 (ns account.behaviors-test
-  "The Souther<->Clojure seam over a real H2 database: the two injected behaviors (CurrentBalance /
-   UpdateBalance) implemented as `proxy`, bound into Withdraw, and driven through its three output
+  "The Souther<->Clojure seam over a real H2 database: the two injected behaviors (currentBalance /
+   updateBalance) implemented as `proxy`, bound into withdraw, and driven through its three output
    cases."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [next.jdbc :as jdbc]

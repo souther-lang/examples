@@ -63,18 +63,18 @@ module example.employmentinsurance exposing (
     TenToTwentyYears,
     TwentyYearsOrMore,
     weeklyHoursFloor,
-    JudgeInsuredStatus,
-    JudgeInsuredCategory,
-    ClassifySeparation,
-    JudgeBenefitRestriction,
-    JudgeBenefitEntitlement,
+    judgeInsuredStatus,
+    judgeInsuredCategory,
+    classifySeparation,
+    judgeBenefitRestriction,
+    judgeBenefitEntitlement,
     Entitled,
     InsufficientInsuredPeriod,
-    BandOfAge,
-    BandOfInsuredPeriod,
-    PrescribedBenefitDays,
-    InsuranceRatesOf,
-    EmployeePremiumFor
+    bandOfAge,
+    bandOfInsuredPeriod,
+    prescribedBenefitDays,
+    insuranceRatesOf,
+    employeePremiumFor
 )
 
 import example.employee (
@@ -179,43 +179,43 @@ let coverageExclusions (terms: EmploymentTerms, on: Date): List<CoverageExclusio
 // attained one, as everywhere else.
 data InsuredCategory = GeneralInsured | ElderlyInsured
 
-behavior JudgeInsuredCategory : (birthday: Date, on: Date) -> GeneralInsured | ElderlyInsured
+behavior judgeInsuredCategory : (birthday: Date, on: Date) -> GeneralInsured | ElderlyInsured
 
-let JudgeInsuredCategory (birthday, on) =
+let judgeInsuredCategory (birthday, on) =
     if attainedAgeOn(birthday, on) >= 65 then ElderlyInsured else GeneralInsured
 
-behavior JudgeInsuredStatus : (terms: EmploymentTerms, birthday: Date, on: Date)
+behavior judgeInsuredStatus : (terms: EmploymentTerms, birthday: Date, on: Date)
         -> InsuredStatus | NotInsured
     constructs InsuredStatus, NotInsured, WeeklyHoursUnderTwenty,
                EmploymentUnderThirtyOneDays
 
-// JudgeInsuredCategory depends on nothing, so it is called by name rather than injected — the seam a
+// judgeInsuredCategory depends on nothing, so it is called by name rather than injected — the seam a
 // `depends on` marks is the outside world, and an age is not outside anything.
-let JudgeInsuredStatus (terms, birthday, on) =
+let judgeInsuredStatus (terms, birthday, on) =
     if NotInsured { reasons = coverageExclusions(terms, on) } as excluded
     then excluded
-    else InsuredStatus { category = JudgeInsuredCategory(birthday, on) }
+    else InsuredStatus { category = judgeInsuredCategory(birthday, on) }
 
 // === The premium ===
 
 // The rates move every April and differ by business, so they are read rather than written down. Like
 // example.socialinsurance's, this is a two-argument injected behavior: which business, and when.
-behavior InsuranceRatesOf : (category: BusinessCategory, on: Date) -> InsuranceRates
+behavior insuranceRatesOf : (category: BusinessCategory, on: Date) -> InsuranceRates
     constructs InsuranceRates
 
 // Why: the employee's share is the whole monthly wage at the employee rate, settled to the yen by the
 // same 50-sen rule every other deduction follows — which is why toYen lives in example.employee rather
 // than in either insurance module.
-behavior EmployeePremiumFor : (
+behavior employeePremiumFor : (
     remuneration: MonthlyRemuneration,
     category:     BusinessCategory,
     on:           Date
 ) -> Yen
-    depends on InsuranceRatesOf
+    depends on insuranceRatesOf
 
-let EmployeePremiumFor (remuneration, category, on, InsuranceRatesOf) =
+let employeePremiumFor (remuneration, category, on, insuranceRatesOf) =
     toYen(Decimal.fromInt(totalRemuneration(remuneration).value)
-          * InsuranceRatesOf(category, on).employee.value)
+          * insuranceRatesOf(category, on).employee.value)
 
 // === Why somebody left, and what that makes them ===
 
@@ -228,9 +228,9 @@ data SeparationCategory =
 
 // Death is not a benefit question. Nobody claims the basic allowance, and the money that is owed is a
 // different provision entirely — so it is a case beside the three rather than a fourth kind of them.
-behavior ClassifySeparation : (reason: SeparationReason) -> SeparationCategory | NoClaimant
+behavior classifySeparation : (reason: SeparationReason) -> SeparationCategory | NoClaimant
 
-let ClassifySeparation (reason) =
+let classifySeparation (reason) =
     match reason with
         // The outer level is enough here: bankruptcy, dismissal and an encouraged resignation are one
         // group to the benefit rules. Which of the three it was is read by example.filing, because the
@@ -251,10 +251,10 @@ let ClassifySeparation (reason) =
 // person who could not have stayed did not choose to leave.
 data BenefitRestriction = NoRestriction | RestrictedOneMonth | RestrictedThreeMonths
 
-behavior JudgeBenefitRestriction : (reason: SeparationReason)
+behavior judgeBenefitRestriction : (reason: SeparationReason)
         -> NoRestriction | RestrictedOneMonth | RestrictedThreeMonths
 
-let JudgeBenefitRestriction (reason) =
+let judgeBenefitRestriction (reason) =
     match reason with
         | VoluntaryResignation   -> RestrictedOneMonth
         | DismissalForMisconduct -> RestrictedThreeMonths
@@ -267,11 +267,11 @@ data InsufficientInsuredPeriod = { required: InsuredMonths, actual: InsuredMonth
 // Why: an ordinary recipient needs 12 months of insured period in the two years before leaving; a
 // specified-eligible or specified-reason recipient needs 6 in the one year before (雇用保険法第13条).
 // The two windows are why InsuredHistory carries two counts rather than one.
-behavior JudgeBenefitEntitlement : (category: SeparationCategory, history: InsuredHistory)
+behavior judgeBenefitEntitlement : (category: SeparationCategory, history: InsuredHistory)
         -> Entitled | InsufficientInsuredPeriod
     constructs InsufficientInsuredPeriod, InsuredMonths
 
-let JudgeBenefitEntitlement (category, history) =
+let judgeBenefitEntitlement (category, history) =
     match category with
         | GeneralRecipient ->
             if history.monthsInTwoYears >= 12
@@ -295,9 +295,9 @@ data InsuredPeriodBand =
 // Somebody of 65 or over is not on this table at all: they draw the lump-sum job-seeker's allowance
 // instead, which is a number of days of the basic allowance rather than a period of entitlement. So the
 // banding answers with them by name rather than with a band that would be a lie.
-behavior BandOfAge : (birthday: Date, on: Date) -> AgeBand | ElderlyJobSeeker
+behavior bandOfAge : (birthday: Date, on: Date) -> AgeBand | ElderlyJobSeeker
 
-let BandOfAge (birthday, on) = {
+let bandOfAge (birthday, on) = {
     let age = attainedAgeOn(birthday, on)
     if age < 30 then UnderThirty
     else if age < 35 then ThirtyToThirtyFour
@@ -307,9 +307,9 @@ let BandOfAge (birthday, on) = {
     else ElderlyJobSeeker
 }
 
-behavior BandOfInsuredPeriod : (months: InsuredMonths) -> InsuredPeriodBand
+behavior bandOfInsuredPeriod : (months: InsuredMonths) -> InsuredPeriodBand
 
-let BandOfInsuredPeriod (months) =
+let bandOfInsuredPeriod (months) =
     if months < 12 then UnderOneYear
     else if months < 60 then OneToFiveYears
     else if months < 120 then FiveToTenYears
@@ -367,7 +367,7 @@ let specifiedBenefitDays (age: AgeBand, period: InsuredPeriodBand): BenefitDays 
 
 // 一般の受給資格者の所定給付日数. Age does not enter it, which is the whole difference the specified
 // categories buy. The under-a-year cell is the second blank: an ordinary recipient with under twelve
-// months is not entitled at all, so JudgeBenefitEntitlement has already turned them away by the time
+// months is not entitled at all, so judgeBenefitEntitlement has already turned them away by the time
 // this is asked. That is a premise about the order the caller applies its rules in, and no parameter
 // here carries it, so the arm writes it down and aborts if it ever fails to hold.
 let generalBenefitDays (period: InsuredPeriodBand): BenefitDays =
@@ -383,14 +383,14 @@ let generalBenefitDays (period: InsuredPeriodBand): BenefitDays =
 // It is a transitional measure that has been extended more than once and is currently in force to the
 // end of March 2027 (雇用保険法附則第4条), so the two categories sharing an arm here is a date-limited
 // fact rather than a permanent one.
-behavior PrescribedBenefitDays : (
+behavior prescribedBenefitDays : (
     category: SeparationCategory,
     age:      AgeBand,
     period:   InsuredPeriodBand
 ) -> BenefitDays
     constructs BenefitDays
 
-let PrescribedBenefitDays (category, age, period) =
+let prescribedBenefitDays (category, age, period) =
     match category with
         | SpecifiedEligibleRecipient | SpecifiedReasonRecipient -> specifiedBenefitDays(age, period)
         | GeneralRecipient                                      -> generalBenefitDays(period)
@@ -420,7 +420,7 @@ let shortContractTerms = EmploymentTerms
 
 let officerTerms = EmploymentTerms { ...fullTimeTerms, employmentType = Executive }
 
-example JudgeInsuredStatus
+example judgeInsuredStatus
     | "forty hours on an indefinite contract is insured" :
         (fullTimeTerms, Date("1990-04-01"), Date("2026-07-01"))
         -> InsuredStatus { category = GeneralInsured }
@@ -467,7 +467,7 @@ example JudgeInsuredStatus
         (EmploymentTerms { ...fullTimeTerms, employmentType = PartTime, weeklyHours = WeeklyScheduledHours(24.0m) }, Date("1990-04-01"), Date("2026-07-01"))
         -> InsuredStatus { category = GeneralInsured }
 
-example ClassifySeparation
+example classifySeparation
     | "a dismissal is an employer cause, and the benefit rules do not ask which kind" :
         (Dismissal) -> SpecifiedEligibleRecipient
     | "a fixed term that ended although renewal was wanted is a specified reason" :
@@ -487,7 +487,7 @@ example ClassifySeparation
     | "a dismissal for misconduct is outside the employer causes, and is an ordinary separation" :
         (DismissalForMisconduct) -> GeneralRecipient
 
-example JudgeBenefitRestriction
+example judgeBenefitRestriction
     | "resigning is restricted for one month since the 2025 amendment" :
         (VoluntaryResignation) -> RestrictedOneMonth
     | "a dismissal the worker brought on themselves is restricted for three" :
@@ -507,7 +507,7 @@ example JudgeBenefitRestriction
     | "a death carries none, there being nobody to restrict" :
         (Death) -> NoRestriction
 
-example JudgeBenefitEntitlement
+example judgeBenefitEntitlement
     | "eleven months in two years is not enough for an ordinary recipient" :
         (GeneralRecipient, InsuredHistory { monthsInTwoYears = InsuredMonths(11)
                                           , monthsInOneYear = InsuredMonths(11) })
@@ -550,7 +550,7 @@ example JudgeBenefitEntitlement
         (SpecifiedEligibleRecipient, InsuredHistory { monthsInTwoYears = InsuredMonths(10), monthsInOneYear = InsuredMonths(0) })
         -> InsufficientInsuredPeriod { required = InsuredMonths(6), actual = InsuredMonths(0) }
 
-example PrescribedBenefitDays
+example prescribedBenefitDays
     | "a fifty-year-old dismissed after twenty-two years draws the longest period there is" :
         (SpecifiedEligibleRecipient, FortyFiveToFiftyNine, TwentyYearsOrMore) -> BenefitDays(330)
     | "the same person resigning draws a hundred and fifty days, and age does not enter it" :
@@ -628,14 +628,14 @@ example PrescribedBenefitDays
     | "an ordinary recipient under thirty still draws by the insured period alone, whatever the age says" :
         (GeneralRecipient, UnderThirty, TwentyYearsOrMore) -> BenefitDays(150)
 
-fake InsuranceRatesOf
+fake insuranceRatesOf
     | (GeneralBusiness, Date("2026-07-01"))
         -> InsuranceRates { employee = InsuranceRate(0.0055m), employer = InsuranceRate(0.0090m) }
     | _ -> InsuranceRates { employee = InsuranceRate(0.0065m), employer = InsuranceRate(0.0105m) }
 
 // The rates are read from outside, so these rows are what the rate table is held to: general business
 // is the lower pair, and construction and the primary industries share the higher one.
-example InsuranceRatesOf
+example insuranceRatesOf
     | "general business pays the lower rates" :
         (GeneralBusiness, Date("2026-07-01"))
             -> InsuranceRates { employee = InsuranceRate(0.0055m), employer = InsuranceRate(0.0090m) }
@@ -654,7 +654,7 @@ let pay300k = MonthlyRemuneration
     , variableAllowances = Yen(0)
     }
 
-example EmployeePremiumFor
+example employeePremiumFor
     | "300,000 yen at 5.5 per thousand is 1,650 yen, commuting allowance and all" :
         (pay300k, GeneralBusiness, Date("2026-07-01")) -> Yen(1650)
     | "construction pays more, and it is the whole wage that is charged" :
@@ -668,7 +668,7 @@ example EmployeePremiumFor
         (MonthlyRemuneration { ...pay300k, baseSalary = Yen(1002), scheduledAllowances = Yen(0), commutingAllowance = Yen(0), excludedAllowances = Yen(0) }, GeneralBusiness, Date("2026-07-01"))
         -> Yen(6)
 
-example JudgeInsuredCategory
+example judgeInsuredCategory
     | "somebody of thirty-six is a general insured person" :
         (Date("1990-04-01"), Date("2026-07-01")) -> GeneralInsured
     | "born on 1 August 1961 she attains sixty-five on 31 July 2026, the day before her birthday" :
@@ -708,7 +708,7 @@ example JudgeInsuredCategory
         (Date("2001-01-02"), Date("2066-01-02"))
         -> ElderlyInsured
 
-example BandOfAge
+example bandOfAge
     | "at 29 the band is UnderThirty" :
         (Date("1997-01-15"), Date("2026-07-01")) -> UnderThirty
     | "at 30 the band is ThirtyToThirtyFour" :
@@ -855,7 +855,7 @@ example BandOfAge
     | (Date("2026-02-02"), Date("2092-01-01")) -> ElderlyJobSeeker
     | (Date("1999-02-02"), Date("2065-01-01")) -> ElderlyJobSeeker
 
-example BandOfInsuredPeriod
+example bandOfInsuredPeriod
     | "0 months is UnderOneYear" :
         (InsuredMonths(0)) -> UnderOneYear
     | "5 months is UnderOneYear" :

@@ -53,21 +53,21 @@ module example.filing exposing (
     NoStatutoryDeadline,
     WithinDeadline,
     Overdue,
-    NotificationForDetermination,
-    DeadlineFor,
-    JudgeFilingTimeliness,
-    SeparationCodeFor,
+    notificationForDetermination,
+    deadlineFor,
+    judgeFilingTimeliness,
+    separationCodeFor,
     NoSeparationCertificate,
-    Prepare,
-    Submit,
+    prepare,
+    submit,
     SubmissionBeforePreparation,
-    Review,
+    review,
     ReviewBeforeSubmission,
-    Transmit,
+    transmit,
     TransmissionBeforeReview,
-    Accept,
-    ReturnForCorrection,
-    Correct
+    accept,
+    returnForCorrection,
+    correct
 )
 
 import example.employee (
@@ -96,10 +96,10 @@ data NotificationKind =
 // Why: the three ways of deciding a standard monthly remuneration produce three different forms, which
 // is the reason example.socialinsurance keeps the basis on the determination rather than inferring it
 // from the effective month. A fourth way of deciding a grade would be a compile error here.
-behavior NotificationForDetermination : (basis: DeterminationBasis)
+behavior notificationForDetermination : (basis: DeterminationBasis)
         -> CoverageAcquisition | RegularDeterminationFiling | OccasionalRevisionFiling
 
-let NotificationForDetermination (basis) =
+let notificationForDetermination (basis) =
     match basis with
         | OnAcquisition        -> CoverageAcquisition
         | RegularDetermination -> RegularDeterminationFiling
@@ -115,9 +115,9 @@ let monthStart (d: Date): Date = Date.addDays(1 - Date.day(d), d)
 // of the day after leaving (同規則第7条), and the regular determination by 10 July
 // (健康保険法施行規則第25条). The occasional revision is filed "promptly" and no provision names a day,
 // which is a real answer and gets a case of its own rather than a date nobody can be held to.
-behavior DeadlineFor : (kind: NotificationKind, eventOn: Date) -> Date | NoStatutoryDeadline
+behavior deadlineFor : (kind: NotificationKind, eventOn: Date) -> Date | NoStatutoryDeadline
 
-let DeadlineFor (kind, eventOn) =
+let deadlineFor (kind, eventOn) =
     match kind with
         | CoverageAcquisition | CoverageLoss | DependantChange | NameChange | AddressChange ->
             Date.addDays(5, eventOn)
@@ -135,10 +135,10 @@ let DeadlineFor (kind, eventOn) =
 
 data Overdue = { deadline: Date, filedOn: Date, daysLate: Int }
 
-behavior JudgeFilingTimeliness : (deadline: Date, filedOn: Date) -> WithinDeadline | Overdue
+behavior judgeFilingTimeliness : (deadline: Date, filedOn: Date) -> WithinDeadline | Overdue
     constructs Overdue
 
-let JudgeFilingTimeliness (deadline, filedOn) = {
+let judgeFilingTimeliness (deadline, filedOn) = {
     guard Date.daysBetween(filedOn, deadline) < 0 else WithinDeadline
     Overdue { deadline = deadline
             , filedOn = filedOn
@@ -156,10 +156,10 @@ let JudgeFilingTimeliness (deadline, filedOn) = {
 data SeparationCode = String
     invariant String.matches("[0-9][A-E]", value)
 
-behavior SeparationCodeFor : (reason: SeparationReason) -> SeparationCode | NoSeparationCertificate
+behavior separationCodeFor : (reason: SeparationReason) -> SeparationCode | NoSeparationCertificate
     constructs SeparationCode
 
-let SeparationCodeFor (reason) =
+let separationCodeFor (reason) =
     match reason with
         | EmployerCause as cause ->
             match cause with
@@ -188,7 +188,7 @@ data DocumentId = String
 data ReturnReason = MissingDocument | InconsistentWithRecord | WrongOffice
 
 // Six layers, because a filing accumulates six commitments and each one is what the next stage needs to
-// exist. It is what makes `Correct` honest: a returned filing goes back to a draft that has no receipt
+// exist. It is what makes `correct` honest: a returned filing goes back to a draft that has no receipt
 // number rather than to one holding a stale one.
 data FilingCommon =
     { kind: NotificationKind
@@ -228,25 +228,25 @@ data Filing = Drafted | Submitted | Reviewed | Filed | Accepted | Returned
 
 // === The transitions ===
 
-behavior Prepare : (kind: NotificationKind, subject: EmployeeId, eventOn: Date, on: Date) -> Drafted
+behavior prepare : (kind: NotificationKind, subject: EmployeeId, eventOn: Date, on: Date) -> Drafted
     constructs Drafted
 
-let Prepare (kind, subject, eventOn, on) =
+let prepare (kind, subject, eventOn, on) =
     Drafted { kind = kind, subject = subject, eventOn = eventOn, preparedOn = on }
 
-behavior Submit : (draft: Drafted, on: Date) -> Submitted | SubmissionBeforePreparation
+behavior submit : (draft: Drafted, on: Date) -> Submitted | SubmissionBeforePreparation
     constructs Submitted
 
-let Submit (draft, on) = {
+let submit (draft, on) = {
     guard Date.daysBetween(draft.preparedOn, on) >= 0 else SubmissionBeforePreparation
     Submitted { ...draft, submittedOn = on }
 }
 
-behavior Review : (filing: Submitted, reviewer: EmployeeId, on: Date)
+behavior review : (filing: Submitted, reviewer: EmployeeId, on: Date)
         -> Reviewed | ReviewBeforeSubmission
     constructs Reviewed
 
-let Review (filing, reviewer, on) = {
+let review (filing, reviewer, on) = {
     guard Date.daysBetween(filing.submittedOn, on) >= 0 else ReviewBeforeSubmission
     Reviewed { ...filing, reviewedOn = on, reviewer = reviewer }
 }
@@ -254,33 +254,33 @@ let Review (filing, reviewer, on) = {
 // The receipt number comes back from the electronic filing gateway, so it arrives as an argument rather
 // than being minted here. A filing with a receipt number is one that reached the authority, and there is
 // no other way to hold one.
-behavior Transmit : (filing: Reviewed, receipt: ReceiptNumber, on: Date)
+behavior transmit : (filing: Reviewed, receipt: ReceiptNumber, on: Date)
         -> Filed | TransmissionBeforeReview
     constructs Filed
 
-let Transmit (filing, receipt, on) = {
+let transmit (filing, receipt, on) = {
     guard Date.daysBetween(filing.reviewedOn, on) >= 0 else TransmissionBeforeReview
     Filed { ...filing, filedOn = on, receipt = receipt }
 }
 
-behavior Accept : (filing: Filed, document: DocumentId, on: Date) -> Accepted
+behavior accept : (filing: Filed, document: DocumentId, on: Date) -> Accepted
     constructs Accepted
 
-let Accept (filing, document, on) = Accepted { ...filing, acceptedOn = on, document = document }
+let accept (filing, document, on) = Accepted { ...filing, acceptedOn = on, document = document }
 
-behavior ReturnForCorrection : (filing: Filed, reason: ReturnReason, on: Date) -> Returned
+behavior returnForCorrection : (filing: Filed, reason: ReturnReason, on: Date) -> Returned
     constructs Returned
 
-let ReturnForCorrection (filing, reason, on) = Returned { ...filing, returnedOn = on, reason = reason }
+let returnForCorrection (filing, reason, on) = Returned { ...filing, returnedOn = on, reason = reason }
 
 // Why a Drafted and not a Submitted: a returned filing is corrected and goes round again from the
 // beginning, so it loses its receipt number, its review and its submission — and the type says so rather
 // than a nulling-out somebody has to remember. A filing that was accepted has no correction path at all,
 // which is also what the types say by omission.
-behavior Correct : (filing: Returned, on: Date) -> Drafted
+behavior correct : (filing: Returned, on: Date) -> Drafted
     constructs Drafted
 
-let Correct (filing, on) =
+let correct (filing, on) =
     Drafted { kind = filing.kind
             , subject = filing.subject
             , eventOn = filing.eventOn
@@ -296,7 +296,7 @@ let acquisitionDraft = Drafted
     , preparedOn = Date("2026-04-02")
     }
 
-example NotificationForDetermination
+example notificationForDetermination
     | "a grade decided on acquisition is the acquisition form" :
         (OnAcquisition) -> CoverageAcquisition
     | "one decided from April to June is the regular determination form" :
@@ -304,7 +304,7 @@ example NotificationForDetermination
     | "one decided from a fixed-wage change is the revision form" :
         (OccasionalRevision) -> OccasionalRevisionFiling
 
-example DeadlineFor
+example deadlineFor
     | "five days from the day somebody joined" :
         (CoverageAcquisition, Date("2026-04-01")) -> Date("2026-04-06")
     | "the employment-insurance form is due the tenth of the following month, not five days later" :
@@ -330,7 +330,7 @@ example DeadlineFor
     | "the regular determination is still due on 10 July of the year when the event falls in June" :
         (RegularDeterminationFiling, Date("2026-06-30")) -> Date("2026-07-10")
 
-example JudgeFilingTimeliness
+example judgeFilingTimeliness
     | "the day before the deadline is in time" :
         (Date("2026-04-06"), Date("2026-04-05")) -> WithinDeadline
     | "the deadline itself is in time" :
@@ -342,7 +342,7 @@ example JudgeFilingTimeliness
         (Date("2026-04-06"), Date("2026-04-07"))
         -> Overdue { deadline = Date("2026-04-06"), filedOn = Date("2026-04-07"), daysLate = 1 }
 
-example SeparationCodeFor
+example separationCodeFor
     | "a dismissal is 1A" : (Dismissal) -> SeparationCode("1A")
     | "a closure is 1B, which the benefit rules never had to tell apart from a dismissal" :
         (BusinessClosure) -> SeparationCode("1B")
@@ -358,7 +358,7 @@ example SeparationCodeFor
     | "a dismissal for misconduct is coded 1A like a dismissal, though the benefit rules put it elsewhere" :
         (DismissalForMisconduct) -> SeparationCode("1A")
 
-example Submit
+example submit
     | "a draft submitted the day it was prepared" :
         (acquisitionDraft, Date("2026-04-02"))
         -> Submitted { ...acquisitionDraft, submittedOn = Date("2026-04-02") }
@@ -405,7 +405,7 @@ let returnedFiling = Returned
     , reason = MissingDocument
     }
 
-example Correct
+example correct
     | "a returned filing goes back to a draft, and the receipt number does not come with it" :
         (returnedFiling, Date("2026-04-11"))
         -> Drafted { ...acquisitionDraft, preparedOn = Date("2026-04-11") }
@@ -454,7 +454,7 @@ let filedFiling = Filed
     , receipt = ReceiptNumber("1234567890123456")
     }
 
-example Prepare
+example prepare
     | "a CoverageAcquisition notification starts as a draft carrying the day it was prepared" :
         (CoverageAcquisition, EmployeeId("000001"), Date("2026-04-01"), Date("2026-04-02"))
         -> Drafted { ...acquisitionDraft, kind = CoverageAcquisition }
@@ -490,7 +490,7 @@ example Prepare
                    , preparedOn = Date("2026-09-01")
                    }
 
-example Review
+example review
     | "a CoverageLoss filing is reviewed on the day it was submitted" :
         (Submitted { ...submittedFiling, kind = CoverageLoss }, EmployeeId("000009"), Date("2026-04-03"))
         -> Reviewed { ...reviewedFiling, kind = CoverageLoss }
@@ -523,7 +523,7 @@ example Review
     | "a review years before the submission is reported as well" :
         (submittedFiling, EmployeeId("000009"), Date("2019-04-01")) -> ReviewBeforeSubmission
 
-example Transmit
+example transmit
     | "a CoverageLoss filing is transmitted on the day it was reviewed" :
         (Reviewed { ...reviewedFiling, kind = CoverageLoss }, ReceiptNumber("1234567890123456"), Date("2026-04-03"))
         -> Filed { ...reviewedFiling, kind = CoverageLoss, filedOn = Date("2026-04-03"), receipt = ReceiptNumber("1234567890123456") }
@@ -556,7 +556,7 @@ example Transmit
     | "a transmission years before the review is reported as well" :
         (reviewedFiling, ReceiptNumber("1234567890123456"), Date("2019-04-01")) -> TransmissionBeforeReview
 
-example Accept
+example accept
     | "a CoverageLoss filing is accepted with the document the authority issued" :
         (Filed { ...filedFiling, kind = CoverageLoss }, DocumentId("A"), Date("2026-04-10"))
         -> Accepted { ...filedFiling, kind = CoverageLoss, acceptedOn = Date("2026-04-10"), document = DocumentId("A") }
@@ -585,7 +585,7 @@ example Accept
         (filedFiling, DocumentId("DOC-2026-0001"), Date("2026-04-06"))
         -> Accepted { ...filedFiling, acceptedOn = Date("2026-04-06"), document = DocumentId("DOC-2026-0001") }
 
-example ReturnForCorrection
+example returnForCorrection
     | "a CoverageLoss filing is returned for a missing document" :
         (Filed { ...filedFiling, kind = CoverageLoss }, MissingDocument, Date("2026-04-10"))
         -> Returned { ...filedFiling, kind = CoverageLoss, returnedOn = Date("2026-04-10"), reason = MissingDocument }

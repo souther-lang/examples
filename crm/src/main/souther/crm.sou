@@ -16,7 +16,7 @@
 //     A nested sum folds to its leaf tag, so `LeadSource` crosses the boundary as one flat tag.
 //   - The lead's states are the sum, with the touch record spread onto the common items so that only
 //     the states past New carry it. A converted lead cannot be converted again and no guard says so:
-//     `ConvertLead` takes a QualifiedLead and produces a ConvertedLead, so the second call does not
+//     `convertLead` takes a QualifiedLead and produces a ConvertedLead, so the second call does not
 //     typecheck.
 //   - Accumulating every reason a conversion is blocked. `guard` returns one departure and stops, so
 //     the reasons are built as a value — the guard-comprehension `++` chain — and wrapped in a
@@ -25,7 +25,7 @@
 //     the contact book as data rather than reading the world behind the model's back, and Salesforce's
 //     two standard rules stay two rules: accounts match on the email domain, contacts on the exact
 //     address.
-//   - One injected behavior, `FindAccountByDomain`, because the CRM database is outside the model. It
+//   - One injected behavior, `findAccountByDomain`, because the CRM database is outside the model. It
 //     is pinned at compile time with `fake` + `example` and again in the smoke test, which extends the
 //     generated base class from plain Java with no framework.
 module example.crm exposing (
@@ -46,7 +46,7 @@ module example.crm exposing (
     ConversionRate,
     RateTable,
     NoRateFor,
-    Convert,
+    convert,
     EmployeeCount,
     LeadScore,
     Industry,
@@ -112,22 +112,22 @@ module example.crm exposing (
     CloseDateInPast,
     DuplicateAccount,
     DuplicateContact,
-    TierOf,
-    ConvertLead,
+    tierOf,
+    convertLead,
     acmeQualifiedLead,
     conversionRequest,
     noAccounts,
     noContacts,
-    ScreenForDuplicates,
+    screenForDuplicates,
     NoDuplicate,
     PossibleDuplicate,
     NoEmailOnLead,
-    FindAccountByDomain,
+    findAccountByDomain,
     AccountNotFound,
-    LinkLeadToAccount,
+    linkLeadToAccount,
     MatchedAccount,
     UnmatchedLead,
-    DisqualifyAndNurture : RevisitOn | NoRevisit
+    disqualifyAndNurture : RevisitOn | NoRevisit
 )
 
 // === Identity ===
@@ -219,7 +219,7 @@ data CurrencyCode = String
 // of something else, and a multi-currency pipeline is exactly where that gets done by accident: the
 // deals carry their currency, the rollup sums the amounts, and nobody notices until a quarter closes
 // twenty per cent out. Pairing the two into one type is what stops it — a `Money` cannot be summed
-// with `List.sum`, and the only way to a figure that can be is `Convert`, which names the table it
+// with `List.sum`, and the only way to a figure that can be is `convert`, which names the table it
 // converted at.
 data Money =
     { amount: Amount
@@ -251,10 +251,10 @@ let baseAtOne (base: CurrencyCode, rates: Map<CurrencyCode, ConversionRate>): Bo
 // converted is a figure that must not be added to anything, and saying so is the only safe answer.
 data NoRateFor = { currency: CurrencyCode }
 
-behavior Convert : (money: Money, table: RateTable) -> Money | NoRateFor
+behavior convert : (money: Money, table: RateTable) -> Money | NoRateFor
     constructs Money, Amount, NoRateFor
 
-let Convert (money, table) =
+let convert (money, table) =
     match Map.get(money.currency, table.rates) with
         | Some rate -> Money { amount = Amount(money.amount.value * rate.value),
                                currency = table.base }
@@ -264,7 +264,7 @@ let yenTable = RateTable { base = CurrencyCode("JPY"), rates = Map.fromList(
     [ (CurrencyCode("JPY"), ConversionRate(1.0m))
     , (CurrencyCode("USD"), ConversionRate(150.0m)) ]) }
 
-example Convert
+example convert
     | "a figure already in the reporting currency goes through the same path, at one" :
         (Money { amount = Amount(1000.00m), currency = CurrencyCode("JPY") }, yenTable)
         -> Money { amount = Amount(1000.00m), currency = CurrencyCode("JPY") }
@@ -297,9 +297,9 @@ data Industry =
 data Customer = { since: Date }
 data AccountType = Prospect | Customer | Partner | Competitor
 
-// Derived from the employee count by TierOf, never stored. A segment is a reading of the account, and a
+// Derived from the employee count by tierOf, never stored. A segment is a reading of the account, and a
 // stored reading is a reading that goes stale. The three tiers are named together, so "which tier" is a
-// question with a type rather than three cases that only TierOf's signature holds side by side.
+// question with a type rather than three cases that only tierOf's signature holds side by side.
 data AccountTier = Enterprise | MidMarket | SmallBusiness
 
 // === The records ===
@@ -332,18 +332,18 @@ data AccountBook = List<Account>
 data ContactBook = List<Contact>
     invariant List.allDistinctBy(.id, value)
 
-// === TierOf: the segment, read rather than stored ===
+// === tierOf: the segment, read rather than stored ===
 // The thresholds are the ones an enterprise sales org actually runs on. Both sides of both are pinned
 // below, because a threshold with only one side tested is a threshold nobody has checked.
 
-behavior TierOf : (a: Account) -> AccountTier
+behavior tierOf : (a: Account) -> AccountTier
 
-let TierOf (a) =
+let tierOf (a) =
     if a.employees >= 1000 then Enterprise
     else if a.employees >= 100 then MidMarket
     else SmallBusiness
 
-example TierOf
+example tierOf
     | "a thousand people is enterprise" : (acmeAccount) -> Enterprise
     | "one short of a thousand is mid-market" : (betaAccount) -> MidMarket
     | "under a hundred is small business, and a domain may be missing" : (gammaAccount)
@@ -370,7 +370,7 @@ example TierOf
 // spreadsheet beside the CRM. What actually distinguishes the sources is what each one gives you to
 // attribute to: a referral has somebody to credit, an outbound has a cost to charge home, an inbound has
 // neither. So the picklist is a two-level sum — and it earns the nesting because two rules read it at two
-// different depths. AttributionOf opens to the leaf to name the partner or the campaign; ScoreLead reads
+// different depths. attributionOf opens to the leaf to name the partner or the campaign; scoreLead reads
 // the outer level only, because the score depends on where a lead came from and not on who sent it.
 
 data PartnerReferral  = { partner: AccountId }
@@ -432,7 +432,7 @@ data ConvertedLead    = { ...WorkedLeadCommon, convertedOn: Date, accountId: Acc
 
 data Lead = NewLead | WorkingLead | QualifiedLead | DisqualifiedLead | ConvertedLead
 
-// RecordTouch and ScoreLead both start from either open state, so the two are bound into a sum of their
+// recordTouch and scoreLead both start from either open state, so the two are bound into a sum of their
 // own. The same data is a case of two sums — a case is a reference to a named data, and as many sums as
 // need it may point at it.
 data OpenLead = NewLead | WorkingLead
@@ -446,8 +446,8 @@ data OpenLead = NewLead | WorkingLead
 // them: an `examples for` file declares the values its own rows name, so a fixture only those rows use
 // belongs there rather than here.
 //
-// `acmeNew` and `acmeWorking` stay here because this module's own examples (`RecordTouch`, `ScoreLead`,
-// `LinkLeadToAccount`) use them too. `acmeNew` has no earlier state to spread; `acmeWorking` spreads it,
+// `acmeNew` and `acmeWorking` stay here because this module's own examples (`recordTouch`, `scoreLead`,
+// `linkLeadToAccount`) use them too. `acmeNew` has no earlier state to spread; `acmeWorking` spreads it,
 // the same as the two states after them.
 
 let acmeNew = NewLead
@@ -533,7 +533,7 @@ let acmeContact = Contact
     }
 
 // The lead, the request and the empty books conversion is asked against. They are published because
-// example.pipeline's `ConvertAndOpen` is the same operation seen from the other side of the seam, and its
+// example.pipeline's `convertAndOpen` is the same operation seen from the other side of the seam, and its
 // rows start from the same lead. An `examples for` file cannot hold a value another module names, so they
 // live here and `crm.examples.sou` keeps the books and the duplicates only its own rows use.
 let acmeQualifiedLead = QualifiedLead
@@ -566,15 +566,15 @@ let touchesOf (lead: OpenLead): Int =
 
 let campaignsOf (lead: OpenLead): Set<CampaignName> = lead.campaigns
 
-// === RecordTouch: New becomes Working, Working counts up ===
+// === recordTouch: New becomes Working, Working counts up ===
 // A touch dated before the lead existed is a data-entry error a CRM does report, so it is a case. It has
 // to be: WorkedLeadCommon's invariant would otherwise abort, and an abort is not something a boundary can
 // tell a user about. The guard discharges the invariant the spread brought in.
 
-behavior RecordTouch : (lead: OpenLead, on: Date) -> WorkingLead | TouchBeforeCreation
+behavior recordTouch : (lead: OpenLead, on: Date) -> WorkingLead | TouchBeforeCreation
     constructs WorkingLead
 
-let RecordTouch (lead, on) =
+let recordTouch (lead, on) =
     match lead with
         | NewLead as n -> {
             guard Date.daysBetween(n.createdOn, on) >= 0 else TouchBeforeCreation
@@ -585,7 +585,7 @@ let RecordTouch (lead, on) =
             WorkingLead { ...w, touches = w.touches + 1 }
         }
 
-example RecordTouch
+example recordTouch
     | "the first touch is the first-touch date, and the count starts at one" :
         (acmeNew, Date("2026-07-03"))
         -> WorkingLead { ...acmeWorking, touches = 1 }
@@ -638,7 +638,7 @@ example RecordTouch
         (workingViaCold, Date("2026-07-16"))
         -> WorkingLead { ...workingViaCold, touches = 4 }
 
-// === ScoreLead: the MQL score, read at the outer level of LeadSource ===
+// === scoreLead: the MQL score, read at the outer level of LeadSource ===
 // Inbound leads score highest because they came to you; a purchased list scores lowest because anybody
 // could have bought it. The band is the real shape of marketing scoring, and the campaign bonus is why
 // campaigns are a Set: the question is whether this lead is in the priority campaign, not in what order
@@ -650,16 +650,16 @@ let sourceBand (source: LeadSource): Int =
         | Referral -> 30
         | Outbound -> 5
 
-behavior ScoreLead : (lead: OpenLead, priority: CampaignName) -> LeadScore
+behavior scoreLead : (lead: OpenLead, priority: CampaignName) -> LeadScore
     constructs LeadScore
 
-let ScoreLead (lead, priority) =
+let scoreLead (lead, priority) =
     LeadScore(Int.min(100,
         sourceBand(sourceOf(lead))
             + touchesOf(lead) * 5
             + (if Set.contains(priority, campaignsOf(lead)) then 25 else 0)))
 
-example ScoreLead
+example scoreLead
     | "an untouched inbound lead in the priority campaign scores the source band plus the bonus" :
         (acmeNew, CampaignName("Q3 Expo"))
         -> LeadScore(35)
@@ -725,7 +725,7 @@ example ScoreLead
         (WorkingLead { ...workingViaCold, touches = 8, campaigns = [ CampaignName("Newsletter") ] }, CampaignName("Q3 Expo"))
         -> LeadScore(45)
 
-// === AttributionOf: the same sum, opened to the leaf ===
+// === attributionOf: the same sum, opened to the leaf ===
 // Marketing has to charge every lead home. A referral credits a person or a partner account, an outbound
 // charges a cost centre, and an inbound has nobody and nothing to charge — which is a real answer, not a
 // missing one, so it has a name.
@@ -735,11 +735,11 @@ data EmployeeCredit = { employee: UserId }
 data VendorCost     = { vendor: CompanyName }
 data CampaignCost   = { campaign: CampaignName }
 
-behavior AttributionOf : (source: LeadSource)
+behavior attributionOf : (source: LeadSource)
         -> PartnerCredit | EmployeeCredit | VendorCost | CampaignCost | NoAttribution
     constructs PartnerCredit, EmployeeCredit, VendorCost, CampaignCost
 
-let AttributionOf (source) =
+let attributionOf (source) =
     match source with
         | Inbound -> NoAttribution
         | Referral as r ->
@@ -752,7 +752,7 @@ let AttributionOf (source) =
                 | TradeShow { campaign }     -> CampaignCost { campaign = campaign }
                 | ColdOutreach               -> NoAttribution
 
-example AttributionOf
+example attributionOf
     | "a partner referral credits the partner account" :
         (PartnerReferral { partner = AccountId("001000000000009") })
         -> PartnerCredit { account = AccountId("001000000000009") }
@@ -778,15 +778,15 @@ example AttributionOf
         (PurchasedList { vendor = CompanyName("x") })
         -> VendorCost { vendor = CompanyName("x") }
 
-// === QualifyLead ===
+// === qualifyLead ===
 // Sixty is the MQL bar. The score arrives raw so that the threshold can be a business outcome: the
 // newtype is built after the guard, on the path where its range already holds.
 
-behavior QualifyLead : (lead: WorkingLead, on: Date, rawScore: Int, budgetConfirmed: Bool)
+behavior qualifyLead : (lead: WorkingLead, on: Date, rawScore: Int, budgetConfirmed: Bool)
         -> QualifiedLead | ScoreBelowThreshold
     constructs QualifiedLead, LeadScore
 
-let QualifyLead (lead, on, rawScore, budgetConfirmed) = {
+let qualifyLead (lead, on, rawScore, budgetConfirmed) = {
     guard rawScore >= 60 else ScoreBelowThreshold
     QualifiedLead { ...lead
                   , qualifiedOn = on
@@ -795,7 +795,7 @@ let QualifyLead (lead, on, rawScore, budgetConfirmed) = {
                   }
 }
 
-example QualifyLead
+example qualifyLead
     | "sixty qualifies" :
         (acmeWorking, Date("2026-07-15"), 60, true)
         -> QualifiedLead { ...acmeQualifiedLead, score = LeadScore(60) }
@@ -830,19 +830,19 @@ example QualifyLead
         -> QualifiedLead { ...workingViaCold, qualifiedOn = Date("2026-07-15"), score = LeadScore(100)
                          , budgetConfirmed = true }
 
-// === DisqualifyLead and the nurture plan ===
+// === disqualifyLead and the nurture plan ===
 // Disqualifying takes a WorkingLead, not an OpenLead: a lead nobody has looked at has not been
-// disqualified, it has been ignored, and the difference matters to every funnel report. RecordTouch is
+// disqualified, it has been ignored, and the difference matters to every funnel report. recordTouch is
 // how a NewLead becomes eligible, which is the rule stated as a sequence of types rather than as a
 // validation.
 
-behavior DisqualifyLead : (lead: WorkingLead, on: Date, reason: DisqualifyReason) -> DisqualifiedLead
+behavior disqualifyLead : (lead: WorkingLead, on: Date, reason: DisqualifyReason) -> DisqualifiedLead
     constructs DisqualifiedLead
 
-let DisqualifyLead (lead, on, reason) =
+let disqualifyLead (lead, on, reason) =
     DisqualifiedLead { ...lead, disqualifiedOn = on, reason = reason }
 
-example DisqualifyLead
+example disqualifyLead
     | "a bant failure is recorded with the day it was found" :
         (acmeWorking, Date("2026-07-20"), NoNeed)
         -> DisqualifiedLead { ...acmeWorking, disqualifiedOn = Date("2026-07-20"), reason = NoNeed }
@@ -877,10 +877,10 @@ data RevisitOn = { on: Date }
 
 // Only a BANT failure comes back, and only BadTiming says when. Two stages of match, because the rule is
 // two sentences: is this a qualification failure at all, and does it name a date.
-behavior NurturePlan : (lead: DisqualifiedLead) -> RevisitOn | NoRevisit
+behavior nurturePlan : (lead: DisqualifiedLead) -> RevisitOn | NoRevisit
     constructs RevisitOn
 
-let NurturePlan (lead) =
+let nurturePlan (lead) =
     match lead.reason with
         | BantFailure as b ->
             match b with
@@ -891,7 +891,7 @@ let NurturePlan (lead) =
         | DuplicateOf  -> NoRevisit
         | Unreachable  -> NoRevisit
 
-example NurturePlan
+example nurturePlan
     | "no budget this year is next half-year's deal" :
         (DisqualifiedLead { ...acmeDisqualified, reason = NoBudget })
         -> RevisitOn { on = Date("2027-01-20") }
@@ -926,9 +926,9 @@ example NurturePlan
 // One business operation in two behaviors: disqualify, then decide whether this lead is worth coming
 // back to. The routing is by type, so nothing here names an intermediate variable. An exposed
 // composition carries its output in the `exposing` list.
-behavior DisqualifyAndNurture = DisqualifyLead >-> NurturePlan
+behavior disqualifyAndNurture = disqualifyLead >-> nurturePlan
 
-example DisqualifyAndNurture
+example disqualifyAndNurture
     | "no budget disqualifies and comes back in half a year" :
         (acmeWorking, Date("2026-07-20"), NoBudget)
         -> RevisitOn { on = Date("2027-01-20") }
@@ -1003,11 +1003,11 @@ data PossibleDuplicate =
     }
     invariant List.length(accounts) + List.length(contacts) >= 1
 
-behavior ScreenForDuplicates : (lead: NewLead, accounts: AccountBook, contacts: ContactBook)
+behavior screenForDuplicates : (lead: NewLead, accounts: AccountBook, contacts: ContactBook)
         -> NoDuplicate | PossibleDuplicate | NoEmailOnLead
     constructs PossibleDuplicate, DomainName
 
-let ScreenForDuplicates (lead, accounts, contacts) = {
+let screenForDuplicates (lead, accounts, contacts) = {
     guard List.length(emailOf(lead.reach)) >= 1 else NoEmailOnLead
 
     // Two accounts can sit on one domain, and both are named. A book holds one row per id, so no account
@@ -1019,7 +1019,7 @@ let ScreenForDuplicates (lead, accounts, contacts) = {
     PossibleDuplicate { accounts = matchedAccounts, contacts = matchedContacts }
 }
 
-// === FindAccountByDomain: the one thing outside the model ===
+// === findAccountByDomain: the one thing outside the model ===
 // Screening takes the books as data because a rule over a set is stated by handing over the set. Matching
 // a single lead to an account cannot work that way — an org has a hundred thousand accounts and the
 // question is about one domain — so the lookup is an injected behavior: declared with a type and no `let`,
@@ -1030,40 +1030,40 @@ let ScreenForDuplicates (lead, accounts, contacts) = {
 // outside world already holds, so the implementation builds it through the generated decoder rather than
 // through a constructor this declaration would have to grant — which is also why every entry an injected
 // behavior's `constructs` names has to be exposed (E1305) and this one names nothing.
-behavior FindAccountByDomain : (domain: DomainName) -> Account | AccountNotFound
+behavior findAccountByDomain : (domain: DomainName) -> Account | AccountNotFound
 
 data MatchedAccount = { leadId: LeadId, accountId: AccountId }
 
 // Account-based marketing's first question: is this lead already somebody we sell to? Read, match,
 // answer — the shape every read-then-decide behavior in this repo has, and the reason it is worth
-// writing separately from ScreenForDuplicates is that the two answer different questions from different
+// writing separately from screenForDuplicates is that the two answer different questions from different
 // sources: one reads a set it was given, one asks the database about a key.
-behavior LinkLeadToAccount : (lead: NewLead) -> MatchedAccount | UnmatchedLead | NoEmailOnLead
-    depends on FindAccountByDomain
+behavior linkLeadToAccount : (lead: NewLead) -> MatchedAccount | UnmatchedLead | NoEmailOnLead
+    depends on findAccountByDomain
     constructs MatchedAccount, DomainName
 
-let LinkLeadToAccount (lead, FindAccountByDomain) =
+let linkLeadToAccount (lead, findAccountByDomain) =
     match List.get(0, domainsOf(lead.reach)) with
         | None   -> NoEmailOnLead
         | Some d ->
-            match FindAccountByDomain(d) with
+            match findAccountByDomain(d) with
                 | Account as a    -> MatchedAccount { leadId = lead.id, accountId = a.id }
                 | AccountNotFound -> UnmatchedLead
 
 // A fake is a table of what the outside world would answer, so the rule around the lookup is checked at
 // compile time with no database in sight. The `_` row is what makes the unmatched path a path.
-fake FindAccountByDomain
+fake findAccountByDomain
     | (DomainName("beta.example.com")) -> betaAccount
     | _ -> AccountNotFound
 
 // The lookup is held to what the books answer: an account whose domain matches, and nothing otherwise.
-example FindAccountByDomain
+example findAccountByDomain
     | "a domain an account is registered under finds that account" :
         (DomainName("beta.example.com")) -> betaAccount
     | "a domain nobody is registered under finds nothing, which is not a failure" :
         (DomainName("gamma.example.com")) -> AccountNotFound
 
-example LinkLeadToAccount
+example linkLeadToAccount
     | "a lead on a known domain is linked to that account" :
         (NewLead { ...acmeNew, reach = EmailOnly { email = EmailAddress("h@beta.example.com") } })
         -> MatchedAccount { leadId = LeadId("00Q000000000001"), accountId = AccountId("001000000000002") }
@@ -1128,7 +1128,7 @@ data LeadConverted =
 // many there are is not known until they are collected.
 //
 // What says a conversion was blocked is that there is a reason it was, and that is this case's own
-// invariant. `ConvertLead` attempts the construction, so the list is checked once, where the rule is
+// invariant. `convertLead` attempts the construction, so the list is checked once, where the rule is
 // declared, and the behavior writes no emptiness test of its own.
 data CloseDateInPast  = { requested: Date }
 data DuplicateAccount = { existing: AccountId }
@@ -1171,15 +1171,15 @@ let blockingReasons (lead: QualifiedLead, request: ConversionRequest,
 // The account and the contact are built here. The opportunity is the leg this module cannot reach:
 // example.pipeline imports this one, so this one cannot import it back (E1501). The whole of conversion
 // is one operation all the same, and it is stated on the other side of the seam — pipeline's
-// ConvertAndOpen calls this behavior and answers ConversionBlocked with a case of its own. What cannot
+// convertAndOpen calls this behavior and answers ConversionBlocked with a case of its own. What cannot
 // cross a module boundary is the composition, not the operation.
-behavior ConvertLead : (lead: QualifiedLead, request: ConversionRequest,
+behavior convertLead : (lead: QualifiedLead, request: ConversionRequest,
                         accounts: AccountBook, contacts: ContactBook)
         -> LeadConverted | ConversionBlocked
     constructs LeadConverted, ConvertedLead, Account, Contact, ConversionBlocked, DomainName,
                CloseDateInPast, DuplicateAccount, DuplicateContact
 
-let ConvertLead (lead, request, accounts, contacts) =
+let convertLead (lead, request, accounts, contacts) =
     if ConversionBlocked { reasons = blockingReasons(lead, request, accounts, contacts) } as blocked
     then blocked
     else LeadConverted

@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  * The tax rates come from H2, through jOOQ, as the schema's one NUMERIC column and the DATE beside it
  * — the only place in this project where a database value becomes a {@code Decimal} rather than an
  * {@code Int}, a {@code String} or a {@code Date}. Boot starts for real ({@code @SpringBootTest}) and
- * the bound {@code TaxFor} runs against the seeded rows.
+ * the bound {@code taxFor} runs against the seeded rows.
  *
  * <p>What the table holds is the history, not the current figure, so the same seeded rows answer
  * differently depending on the date the question carries. The arithmetic itself is fixed by tax.sou's

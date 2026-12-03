@@ -7,23 +7,23 @@
 //   - Set<Label> as a data field (labels): the derived codec reads a JSON array and dedups it into a
 //     Set; Set.fromList / insert / remove / intersect / toList / size drive the label operations, and
 //     Set.map / Set.filter clean the raw label text without leaving the set for a list first.
-//   - Map<Label, Int> as a behavior output (CountByLabel): Map.updateOrInsert counts each label across a
+//   - Map<Label, Int> as a behavior output (countByLabel): Map.updateOrInsert counts each label across a
 //     board of issues (a String-backed newtype key is allowed as a map key). The same counts are read
-//     two more ways: TopLabels ranks them — Map.toList's (label, count) entries ordered with
+//     two more ways: topLabels ranks them — Map.toList's (label, count) entries ordered with
 //     List.sortBy / reverse, cut with List.take, and split with List.unzip so only the labels leave —
-//     and BusyLabels keeps the entries a threshold holds for with Map.filterEntries. GroupByAssignee buckets
+//     and busyLabels keeps the entries a threshold holds for with Map.filterEntries. groupByAssignee buckets
 //     the issues themselves rather than counting them, so its output nests: a Map<String,
 //     List<IssueId>>. Its key is the optional assignee, so List.filterMap turns the issues into the
 //     entries that have one first.
-//   - Some(Assignee(name)) destructuring: AssigneeOf opens the optional assignee's newtype in one
+//   - Some(Assignee(name)) destructuring: assigneeOf opens the optional assignee's newtype in one
 //     match pattern (the outermost .value elided), with a None arm for the unassigned case.
-//   - Three injected behaviors (FindIssue / CreateIssue / StoreLabels) with no `let`: the database is
-//     outside, so the implementation comes from the boundary. The composed OpenIssue / AttachLabel /
-//     DetachLabel `depends on` them, which is what makes their sequencing checkable with `fake` +
+//   - Three injected behaviors (findIssue / createIssue / storeLabels) with no `let`: the database is
+//     outside, so the implementation comes from the boundary. The composed openIssue / attachLabel /
+//     detachLabel `depends on` them, which is what makes their sequencing checkable with `fake` +
 //     `example` — no database involved at compile time.
 //
 // The label text editing this example grew out of survives as the `cleaned` helper (split / trim /
-// lowercase over souther.string, then Set.map / Set.filter): OpenIssue takes a raw comma-separated
+// lowercase over souther.string, then Set.map / Set.filter): openIssue takes a raw comma-separated
 // string and turns it into the label Set, reporting NoLabels when nothing survives.
 //
 // Fixture notation: a Set is written as a list (duplicates collapse on decode, as they do at the
@@ -50,7 +50,7 @@ data Issue =
     , labels: Set<Label>
     , assignee: Assignee?
     }
-// A board is just the issues; CountByLabel folds over it.
+// A board is just the issues; countByLabel folds over it.
 data Board = { issues: List<Issue> }
 
 // === the injected database behaviors ===
@@ -62,15 +62,15 @@ data Board = { issues: List<Issue> }
 // so the line below is its declaration and it has no `data` line (8.4 unit-data); the injected
 // implementation builds it through the protected factory it inherits. A platform failure (database
 // down) is not this — it is an exception the boundary throws and Souther passes through (ADR-0029).
-behavior FindIssue : (id: IssueId) -> Issue | IssueNotFound
+behavior findIssue : (id: IssueId) -> Issue | IssueNotFound
 
 // Inserts a new issue and returns it as stored.
-behavior CreateIssue : (issue: Issue) -> Issue
+behavior createIssue : (issue: Issue) -> Issue
 
 // Writes an existing issue's label set back and returns it as stored.
-behavior StoreLabels : (issue: Issue) -> Issue
+behavior storeLabels : (issue: Issue) -> Issue
 
-// === OpenIssue: raw label text -> a stored issue ===
+// === openIssue: raw label text -> a stored issue ===
 // The string-editing heritage: split on comma, drop the pieces into a Set at once, then normalise and
 // clean inside it — Set.map trims and lowercases (two pieces that agree once normalised collapse),
 // Set.filter drops the blanks, and a second Set.map wraps each survivor as a Label. Nothing surviving
@@ -82,8 +82,8 @@ data NewIssue =
     , assignee: Assignee?
     }
 
-behavior OpenIssue : (draft: NewIssue) -> Issue | NoLabels
-    depends on CreateIssue
+behavior openIssue : (draft: NewIssue) -> Issue | NoLabels
+    depends on createIssue
 
 // One raw string to the cleaned, non-empty labels. The whole pipeline stays in Set land: nothing here
 // needs order or repeats, and the label set is what the issue carries.
@@ -95,21 +95,21 @@ let cleaned (text: String): Set<Label> =
         |> Set.filter(piece -> not(isEmpty(piece)))
         |> Set.map(piece -> Label(piece))
 
-let OpenIssue (draft, CreateIssue) = {
+let openIssue (draft, createIssue) = {
     let labels = cleaned(draft.labels)
     guard Set.size(labels) >= 1 else NoLabels
-    CreateIssue(Issue { id = draft.id, title = draft.title, labels = labels, assignee = draft.assignee })
+    createIssue(Issue { id = draft.id, title = draft.title, labels = labels, assignee = draft.assignee })
 }
 
 let crashOnSave = Issue { id = IssueId("i-1"), title = "crash on save",
     labels = Set.fromList([ Label("bug"), Label("ui") ]), assignee = Assignee("kawasima") }
 
-fake CreateIssue
+fake createIssue
     | (Issue { id = IssueId("i-2"), title = "whitespace", labels = [ Label("ui") ], assignee = None }) -> Issue { id = IssueId("i-2"), title = "whitespace", labels = [ Label("ui") ], assignee = None }
     | (Issue { id = IssueId("i-3"), title = "one label", labels = [ Label("x") ], assignee = None }) -> Issue { id = IssueId("i-3"), title = "one label", labels = [ Label("x") ], assignee = None }
     | _ -> crashOnSave
 
-example CreateIssue
+example createIssue
     | "the database answers the issue as stored" :
         (Issue { id = IssueId("i-1"), title = "crash on save", labels = [ Label("bug"), Label("ui") ],
             assignee = Assignee("kawasima") })
@@ -118,7 +118,7 @@ example CreateIssue
         (Issue { id = IssueId("i-2"), title = "whitespace", labels = [ Label("ui") ], assignee = None })
         -> Issue { id = IssueId("i-2"), title = "whitespace", labels = [ Label("ui") ], assignee = None }
 
-example OpenIssue
+example openIssue
     | "case and spacing collapse into one label, and the issue is stored" :
         (NewIssue { id = IssueId("i-1"), title = "crash on save", labels = "Bug, bug , UI",
             assignee = Assignee("kawasima") })
@@ -130,7 +130,7 @@ example OpenIssue
         (NewIssue { id = IssueId("i-3"), title = "one label", labels = "x", assignee = None })
         -> Issue { id = IssueId("i-3"), title = "one label", labels = [ Label("x") ], assignee = None }
 
-// === AttachLabel / DetachLabel: read the issue, change its label set, write it back ===
+// === attachLabel / detachLabel: read the issue, change its label set, write it back ===
 // Set insert / remove on the labels field, with constructor spread reusing every other field. Both
 // `depends on` the read and the write, so the whole sequence is checked below with the database faked.
 // An unknown id passes IssueNotFound through, and nothing is written.
@@ -139,11 +139,11 @@ data LabelRequest =
     , label: Label
     }
 
-behavior AttachLabel : (request: LabelRequest) -> Issue | IssueNotFound
-    depends on FindIssue, StoreLabels
+behavior attachLabel : (request: LabelRequest) -> Issue | IssueNotFound
+    depends on findIssue, storeLabels
 
-behavior DetachLabel : (request: LabelRequest) -> Issue | IssueNotFound
-    depends on FindIssue, StoreLabels
+behavior detachLabel : (request: LabelRequest) -> Issue | IssueNotFound
+    depends on findIssue, storeLabels
 
 let withLabel (issue: Issue, label: Label): Issue =
     Issue { ...issue, labels = Set.insert(label, issue.labels) }
@@ -151,35 +151,35 @@ let withLabel (issue: Issue, label: Label): Issue =
 let withoutLabel (issue: Issue, label: Label): Issue =
     Issue { ...issue, labels = Set.remove(label, issue.labels) }
 
-let AttachLabel (request, FindIssue, StoreLabels) =
-    match FindIssue(request.id) with
+let attachLabel (request, findIssue, storeLabels) =
+    match findIssue(request.id) with
         | IssueNotFound  -> IssueNotFound
-        | Issue as issue -> StoreLabels(withLabel(issue, request.label))
+        | Issue as issue -> storeLabels(withLabel(issue, request.label))
 
-let DetachLabel (request, FindIssue, StoreLabels) =
-    match FindIssue(request.id) with
+let detachLabel (request, findIssue, storeLabels) =
+    match findIssue(request.id) with
         | IssueNotFound  -> IssueNotFound
-        | Issue as issue -> StoreLabels(withoutLabel(issue, request.label))
+        | Issue as issue -> storeLabels(withoutLabel(issue, request.label))
 
 // The fakes stand in for the two database behaviors: an input -> output table matched by value
 // equality, with a `_` default. A Set fixture is a list, so the stored issue's labels are written out
 // as the set they became.
-fake FindIssue
+fake findIssue
     | (IssueId("i-1")) -> Issue { ...crashOnSave, labels = [ Label("bug") ] }
     | _ -> IssueNotFound
 
-fake StoreLabels
+fake storeLabels
     | (crashOnSave) -> crashOnSave
     | (Issue { ...crashOnSave, labels = [] }) -> Issue { ...crashOnSave, labels = [] }
     | (Issue { id = IssueId("i-2"), title = "whitespace", labels = [ Label("ui") ], assignee = None }) -> Issue { id = IssueId("i-2"), title = "whitespace", labels = [ Label("ui") ], assignee = None }
     | _ -> Issue { id = IssueId("i-0"), title = "unstored", labels = [], assignee = None }
 
-example FindIssue
+example findIssue
     | "a stored issue is read back by its id" :
         (IssueId("i-1")) -> Issue { ...crashOnSave, labels = [ Label("bug") ] }
     | "an id the database does not hold is not found" : (IssueId("nope")) -> IssueNotFound
 
-example StoreLabels
+example storeLabels
     | "the issue is written and answered as stored" :
         (crashOnSave) -> crashOnSave
     | "an issue whose labels were all removed is written with an empty set" :
@@ -188,28 +188,28 @@ example StoreLabels
         (Issue { id = IssueId("i-2"), title = "whitespace", labels = [ Label("ui") ], assignee = None })
         -> Issue { id = IssueId("i-2"), title = "whitespace", labels = [ Label("ui") ], assignee = None }
 
-example AttachLabel
+example attachLabel
     | "a new label joins the set and is written back" :
         (LabelRequest { id = IssueId("i-1"), label = Label("ui") })
         -> crashOnSave
     | "an unknown issue is not found, and nothing is written" :
         (LabelRequest { id = IssueId("nope"), label = Label("ui") }) -> IssueNotFound
 
-example DetachLabel
+example detachLabel
     | "the label leaves the set and is written back" :
         (LabelRequest { id = IssueId("i-1"), label = Label("bug") })
         -> Issue { ...crashOnSave, labels = [] }
     | "an unknown issue is not found" :
         (LabelRequest { id = IssueId("nope"), label = Label("bug") }) -> IssueNotFound
 
-// === SharedLabels: the labels two issues have in common (Set intersection) ===
+// === sharedLabels: the labels two issues have in common (Set intersection) ===
 data LabelSet = { labels: Set<Label> }
 
-behavior SharedLabels : (a: Issue, b: Issue) -> LabelSet
+behavior sharedLabels : (a: Issue, b: Issue) -> LabelSet
     constructs LabelSet
-let SharedLabels (a, b) = LabelSet { labels = Set.intersection(a.labels, b.labels) }
+let sharedLabels (a, b) = LabelSet { labels = Set.intersection(a.labels, b.labels) }
 
-example SharedLabels
+example sharedLabels
     | "only the labels both issues carry" :
         (Issue { id = IssueId("i-1"), title = "a", labels = [ Label("bug"), Label("ui") ],
             assignee = None },
@@ -221,19 +221,19 @@ example SharedLabels
          Issue { id = IssueId("i-2"), title = "b", labels = [ Label("docs") ], assignee = None })
         -> LabelSet { labels = [] }
 
-// === AssigneeOf: open the optional assignee with a Some(Newtype) pattern ===
+// === assigneeOf: open the optional assignee with a Some(Newtype) pattern ===
 // Some's first written layer opens the element type directly, so Some(Assignee(name)) binds name to
 // the bare String in one pattern; the None arm handles the unassigned issue.
 data Assigned = { name: String }
 
-behavior AssigneeOf : (issue: Issue) -> Assigned | Unassigned
+behavior assigneeOf : (issue: Issue) -> Assigned | Unassigned
     constructs Assigned
-let AssigneeOf (issue) =
+let assigneeOf (issue) =
     match issue.assignee with
         | Some(Assignee(name)) -> Assigned { name = name }
         | None -> Unassigned
 
-example AssigneeOf
+example assigneeOf
     | "an assigned issue names its assignee" :
         (Issue { id = IssueId("i-1"), title = "a", labels = [ Label("bug") ],
             assignee = Assignee("kawasima") })
@@ -242,7 +242,7 @@ example AssigneeOf
         (Issue { id = IssueId("i-1"), title = "a", labels = [ Label("bug") ], assignee = None })
         -> Unassigned
 
-// === CountByLabel: how many issues carry each label (fold + Map.updateOrInsert) ===
+// === countByLabel: how many issues carry each label (fold + Map.updateOrInsert) ===
 // Collect every label occurrence across the board as plain strings (Set.toList each issue's labels,
 // unwrap to the text, concatenate), then fold them into a Map<String, Int>, counting each key with
 // Map.updateOrInsert — seed 1 on first sight, +1 on every repeat. The empty-map seed's value type comes from
@@ -251,7 +251,7 @@ example AssigneeOf
 // key is the label text (Label.value); a Map key is a String or a String-backed newtype.
 data LabelCounts = { counts: Map<String, Int> }
 
-behavior CountByLabel : (board: Board) -> LabelCounts
+behavior countByLabel : (board: Board) -> LabelCounts
     constructs LabelCounts
 
 // Every label occurrence on the board, as plain strings, with repeats. One issue contributes the
@@ -266,10 +266,10 @@ let labelKeys (issues: List<Issue>): List<String> =
 let labelCounts (issues: List<Issue>): Map<String, Int> =
     fold((acc, k) -> Map.updateOrInsert(k, 1, n -> n + 1, acc), Map.empty, labelKeys(issues))
 
-let CountByLabel (board) = LabelCounts { counts = labelCounts(board.issues) }
+let countByLabel (board) = LabelCounts { counts = labelCounts(board.issues) }
 
 // A Map fixture is its list of (key, value) pairs, as `Map.fromList` takes it.
-example CountByLabel
+example countByLabel
     | "each label counted across the board" :
         (Board { issues =
             [ Issue { id = IssueId("i-1"), title = "a", labels = [ Label("bug"), Label("ui") ],
@@ -279,7 +279,7 @@ example CountByLabel
         -> LabelCounts { counts = [ ("bug", 2), ("ui", 1) ] }
     | "an empty board counts nothing" : (Board { issues = [] }) -> LabelCounts { counts = [] }
 
-// === TopLabels: the most-used labels, most frequent first ===
+// === topLabels: the most-used labels, most frequent first ===
 // The ranking side of the same counts. `Map.toList` hands the counts over as `(label, count)` pairs;
 // a tuple type may be written in a helper signature, and `let (a, b) = e` opens one, so the entries
 // are read without leaving the pipe. `List.sortBy` + `List.reverse` order them by count, and
@@ -289,7 +289,7 @@ example CountByLabel
 // avoids one.
 data LabelRanking = { labels: List<String> }
 
-behavior TopLabels : (board: Board, n: Int) -> LabelRanking
+behavior topLabels : (board: Board, n: Int) -> LabelRanking
     constructs LabelRanking
 
 let entryCount (e: (String, Int)): Int = {
@@ -297,7 +297,7 @@ let entryCount (e: (String, Int)): Int = {
     count
 }
 
-let TopLabels (board, n) = {
+let topLabels (board, n) = {
     let ranked =
         Map.toList(labelCounts(board.issues))
             |> List.sortBy(e -> entryCount(e))
@@ -307,7 +307,7 @@ let TopLabels (board, n) = {
     LabelRanking { labels = labels }
 }
 
-example TopLabels
+example topLabels
     | "the most-used label leads the ranking" :
         (Board { issues =
             [ Issue { id = IssueId("i-1"), title = "a", labels = [ Label("bug"), Label("ui") ],
@@ -323,20 +323,20 @@ example TopLabels
                 assignee = None } ] }, 9)
         -> LabelRanking { labels = [ "bug", "ui" ] }
 
-// === BusyLabels: the labels the board leans on (Map.filterEntries) ===
-// The same counts read a third way. Not the whole table (CountByLabel) and not a ranking of fixed
-// length (TopLabels), but "every label at least this many issues carry" — the shape a board asks for
+// === busyLabels: the labels the board leans on (Map.filterEntries) ===
+// The same counts read a third way. Not the whole table (countByLabel) and not a ranking of fixed
+// length (topLabels), but "every label at least this many issues carry" — the shape a board asks for
 // when it wants the vocabulary that is actually in use. `Map.filterEntries` keeps those entries in the map,
 // so the answer still carries the counts and the boundary does not have to look them up again.
 data LabelUsage = { counts: Map<String, Int> }
 
-behavior BusyLabels : (board: Board, atLeast: Int) -> LabelUsage
+behavior busyLabels : (board: Board, atLeast: Int) -> LabelUsage
     constructs LabelUsage
 
-let BusyLabels (board, atLeast) =
+let busyLabels (board, atLeast) =
     LabelUsage { counts = Map.filterEntries((_, count) -> count >= atLeast, labelCounts(board.issues)) }
 
-example BusyLabels
+example busyLabels
     | "only the labels carried by at least two issues" :
         (Board { issues =
             [ Issue { id = IssueId("i-1"), title = "a", labels = [ Label("bug"), Label("ui") ],
@@ -350,7 +350,7 @@ example BusyLabels
                 assignee = None } ] }, 5)
         -> LabelUsage { counts = [] }
 
-// === GroupByAssignee: the board's issues bucketed by assignee (filterMap + groupBy) ===
+// === groupByAssignee: the board's issues bucketed by assignee (filterMap + groupBy) ===
 // The other direction of the same board: not a count per key but the elements themselves under it.
 // The assignee is optional and a grouping key has to be total, so the issues become (assignee, id)
 // entries first: `Option.map` rewrites the assignee that is there into an entry and leaves None
@@ -359,7 +359,7 @@ example BusyLabels
 // board order, and `Map.mapValues` rewrites the buckets to the ids the boundary shows.
 data Workload = { byAssignee: Map<String, List<IssueId>> }
 
-behavior GroupByAssignee : (board: Board) -> Workload
+behavior groupByAssignee : (board: Board) -> Workload
     constructs Workload
 
 // One issue as the entry it contributes, or nothing when it is unassigned. The return type is written,
@@ -378,7 +378,7 @@ let entryId (e: (String, IssueId)): IssueId = {
     id
 }
 
-let GroupByAssignee (board) =
+let groupByAssignee (board) =
     Workload { byAssignee =
         board.issues
             |> filterMap(assigneeEntry)
@@ -386,7 +386,7 @@ let GroupByAssignee (board) =
             |> Map.mapValues((_, entries) -> map(entryId, entries))
     }
 
-example GroupByAssignee
+example groupByAssignee
     | "each assignee holds the issues assigned to them, in board order" :
         (Board { issues =
             [ Issue { id = IssueId("i-1"), title = "a", labels = [ Label("bug") ],
@@ -406,20 +406,20 @@ example GroupByAssignee
 // === rows for the assigned side of the optional assignee ===
 // Every row above leaves the assignee out, so what the same rules do for an issue somebody holds was
 // never asked. The ids here are one character, the shortest IssueId admits.
-example SharedLabels
+example sharedLabels
     | "assigned issues share labels the same way" :
         (crashOnSave,
          Issue { id = IssueId("x"), title = "x", labels = [ Label("bug") ], assignee = Assignee("x") })
         -> LabelSet { labels = [ Label("bug") ] }
 
-example TopLabels
+example topLabels
     | "an assigned issue's labels are ranked too" :
         (Board { issues =
             [ Issue { id = IssueId("x"), title = "x", labels = [ Label("bug") ],
                 assignee = Assignee("x") } ] }, 1)
         -> LabelRanking { labels = [ "bug" ] }
 
-example BusyLabels
+example busyLabels
     | "an assigned issue's labels are counted too" :
         (Board { issues =
             [ Issue { id = IssueId("x"), title = "x", labels = [ Label("bug") ],
@@ -427,13 +427,13 @@ example BusyLabels
         -> LabelUsage { counts = [ ("bug", 1) ] }
 
 // A label is at least one character, and the shortest one is counted and ranked like any other.
-example CountByLabel
+example countByLabel
     | "a one-character label is counted" :
         (Board { issues =
             [ Issue { id = IssueId("i-1"), title = "a", labels = [ Label("x") ], assignee = None } ] })
         -> LabelCounts { counts = [ ("x", 1) ] }
 
-example TopLabels
+example topLabels
     | "a one-character label ranks, and the label used twice leads it" :
         (Board { issues =
             [ Issue { id = IssueId("i-1"), title = "a", labels = [ Label("x"), Label("bug") ], assignee = None }
@@ -444,7 +444,7 @@ example TopLabels
             [ Issue { id = IssueId("i-1"), title = "a", labels = [ Label("bug") ], assignee = None } ] }, 0)
         -> LabelRanking { labels = [ ] }
 
-example BusyLabels
+example busyLabels
     | "a one-character label carried by two issues is busy" :
         (Board { issues =
             [ Issue { id = IssueId("i-1"), title = "a", labels = [ Label("x") ], assignee = None }

@@ -2,7 +2,7 @@
 //
 // Only one rule lives here, and it is the same one articles state about editing: a comment is its
 // author's to delete. Writing one has no rule — anybody who is logged in may comment — so there is no
-// composed behavior wrapping the write, and the boundary calls StoreComment directly. A behavior that
+// composed behavior wrapping the write, and the boundary calls storeComment directly. A behavior that
 // only forwarded its argument would state nothing, and the shape of this module is what says which of
 // the two operations carries a decision.
 //
@@ -17,11 +17,11 @@ module blog.comments exposing (
     CommentNotFound,
     Removed,
     NotTheAuthor,
-    StoreComment,
-    ReadComments,
-    FindComment,
-    RemoveComment,
-    DeleteComment
+    storeComment,
+    readComments,
+    findComment,
+    removeComment,
+    deleteComment
 )
 import blog.identity ( Profile, Username )
 import blog.articles ( Slug )
@@ -44,19 +44,19 @@ data Comment =
 data CommentThread = { comments: List<Comment> }
 
 // === the injected writes and reads ===
-behavior StoreComment  : (slug: Slug, body: CommentBody, author: Profile, at: DateTime) -> Comment
-behavior ReadComments  : (slug: Slug) -> CommentThread
-behavior RemoveComment : (comment: Comment) -> Removed
+behavior storeComment  : (slug: Slug, body: CommentBody, author: Profile, at: DateTime) -> Comment
+behavior readComments  : (slug: Slug) -> CommentThread
+behavior removeComment : (comment: Comment) -> Removed
 
-behavior FindComment : (id: CommentId) -> Comment | CommentNotFound
+behavior findComment : (id: CommentId) -> Comment | CommentNotFound
 
 // === the one rule ===
-behavior DeleteComment : (comment: Comment, deleter: Username) -> Removed | NotTheAuthor
-    depends on RemoveComment
+behavior deleteComment : (comment: Comment, deleter: Username) -> Removed | NotTheAuthor
+    depends on removeComment
 
-let DeleteComment (comment, deleter, RemoveComment) = {
+let deleteComment (comment, deleter, removeComment) = {
     guard deleter == comment.author.username else NotTheAuthor
-    RemoveComment(comment)
+    removeComment(comment)
 }
 
 let jake = Profile { username = Username("jake"), bio = None, image = None }
@@ -85,10 +85,10 @@ let hisNameWasMyNameToo = Comment
     , updatedAt = DateTime("2026-08-06T03:22:56")
     }
 
-fake RemoveComment
+fake removeComment
     | _ -> Removed
 
-example DeleteComment
+example deleteComment
     | "the author may delete their own comment" :
         (hisNameWasMyNameToo, Username("jake")) -> Removed
     | "somebody who did not write it may not" :
@@ -120,7 +120,7 @@ let later  = DateTime("2026-08-06T05:00:00")
 let thirdThought = Comment
     { id = CommentId(3), body = CommentBody("Me too"), author = jake, createdAt = later, updatedAt = later }
 
-example StoreComment
+example storeComment
     | "the row is inserted with the next id, and both its times are when it was written" :
         (dragon, CommentBody("Me too"), jake, later) -> thirdThought
     | "an author's bio and image are answered with the comment" :
@@ -133,18 +133,18 @@ example StoreComment
         -> Comment { ...thirdThought
                    , author = Profile { ...jake, image = blog.identity.ImageUrl("https://example.com/jake.png") } }
 
-example ReadComments
+example readComments
     | "the thread is every comment on the article, oldest first, each with its author's profile" :
         (dragon) -> CommentThread { comments = [ hisNameWasMyNameToo, anotherThought ] }
     | "an article nobody commented on has an empty thread" :
         (Slug("dragons-are-real")) -> CommentThread { comments = [] }
 
-example FindComment
+example findComment
     | "an id the table holds finds its comment" : (CommentId(1)) -> hisNameWasMyNameToo
     | "the author's bio and image come back with the comment" : (CommentId(2)) -> anotherThought
     | "an id the table does not hold is not found" : (CommentId(99)) -> CommentNotFound
 
-example RemoveComment
+example removeComment
     | "the row goes" : (hisNameWasMyNameToo) -> Removed
     | "an author's bio and image do not change that" : (anotherThought) -> Removed
     | "a bio without an image removes it all the same" :

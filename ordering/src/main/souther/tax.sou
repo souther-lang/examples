@@ -15,10 +15,10 @@
 //     rate did not exist before October 2019, and a line dated before that has no reduced rate rather
 //     than an old one.
 //   - **A total rounded once, then shared out.** The tax on an invoice is rounded per rate, not per
-//     line, and a line-by-line breakdown still has to add up to it. `AllocateTax` floors each line and
+//     line, and a line-by-line breakdown still has to add up to it. `allocateTax` floors each line and
 //     puts what the flooring lost onto the last line, and `TaxAllocation`'s invariant is that the
 //     lines sum to the total — so an allocation that does not add up is not a value that exists.
-//     `TaxRoundedPerLine` at the foot of this file is what happens without that, and it is a yen out.
+//     `taxRoundedPerLine` at the foot of this file is what happens without that, and it is a yen out.
 //   - Int and Decimal do not mix in an operator. Applying a rate reads
 //     `Decimal.fromInt(net) * rate.value`, so the conversion sits where the value stops being yen.
 //     F# takes the same position (`n * 0.1m` does not compile; `decimal n * 0.1m` does).
@@ -35,7 +35,7 @@
 // example.billing imports this module, so it writes an `exposing` list. What is on it is settled by
 // three readers at once: billing (the breakdown and the category), the jOOQ binding in app.ordering
 // (which names TaxRate, TaxCategory, TaxBreakdown, ScheduleOf and TaxFor across a package boundary),
-// and the injected `ScheduleOf`, whose `constructs RateSchedule, RateChange, TaxRate` needs those
+// and the injected `scheduleOf`, whose `constructs RateSchedule, RateChange, TaxRate` needs those
 // types exposed or E1305 rejects it. What no one outside reads — PerLineTax and the comparison
 // behavior beside it — stays this module's.
 module example.tax exposing (
@@ -49,9 +49,9 @@ module example.tax exposing (
     NoRateYet,
     LineTax,
     TaxAllocation,
-    ScheduleOf,
-    TaxFor,
-    AllocateTax
+    scheduleOf,
+    taxFor,
+    allocateTax
 )
 import List ( map, sum, filter, length, mapIndexed, reverse, get )
 import example.cart ( Sku, LineItem, PricedCart )
@@ -102,7 +102,7 @@ let ascending (changes: List<RateChange>): Bool = {
 // read by jOOQ at the boundary — while this module states what is done with them. The `example`s
 // below fake it, so the lookup, the arithmetic and the rounding are all checked at compile time with
 // no database involved.
-behavior ScheduleOf : (category: TaxCategory) -> RateSchedule
+behavior scheduleOf : (category: TaxCategory) -> RateSchedule
     constructs RateSchedule, RateChange, TaxRate
 
 // The rate in force on a day: the last change that had already happened. A category whose first
@@ -127,8 +127,8 @@ data TaxBreakdown =
     , gross: Int
     }
 
-behavior TaxFor : (order: PricedCart, category: TaxCategory, on: Date) -> TaxBreakdown | NoRateYet
-    depends on ScheduleOf
+behavior taxFor : (order: PricedCart, category: TaxCategory, on: Date) -> TaxBreakdown | NoRateYet
+    depends on scheduleOf
     constructs TaxBreakdown, NoRateYet
 
 // The rate as a percentage. `Decimal.round` sets the scale — a rate of 0.10 times 100 is 10.000, and
@@ -140,8 +140,8 @@ let rateLabel (rate: TaxRate): String =
 
 // The rate in force on the day is applied to the order's net total once, and the fraction is dropped
 // downwards.
-let TaxFor (order, category, on, ScheduleOf) =
-    match rateAsOf(ScheduleOf(category), on) with
+let taxFor (order, category, on, scheduleOf) =
+    match rateAsOf(scheduleOf(category), on) with
         | Some rate -> {
             let tax = Decimal.toInt(FLOOR, Decimal.fromInt(order.total) * rate.value)
             TaxBreakdown { net = order.total, rate = rate, rateLabel = rateLabel(rate), tax = tax,
@@ -152,7 +152,7 @@ let TaxFor (order, category, on, ScheduleOf) =
 // The real schedule, as far as this example needs it. The standard rate has been revised three times
 // since it was introduced; the reduced rate was introduced with the last of those, which is why its
 // schedule starts in October 2019 and why a date before that has no reduced rate to read.
-fake ScheduleOf
+fake scheduleOf
     | (StandardRate) -> RateSchedule(
         [ RateChange { from = Date("1989-04-01"), rate = TaxRate(0.03m) }
         , RateChange { from = Date("1997-04-01"), rate = TaxRate(0.05m) }
@@ -161,7 +161,7 @@ fake ScheduleOf
     | (ReducedRate) -> RateSchedule(
         [ RateChange { from = Date("2019-10-01"), rate = TaxRate(0.08m) } ])
 
-example TaxFor
+example taxFor
     | "the standard rate is 10%, rounded down" :
         (PricedCart { items = [ LineItem { sku = Sku("apple"), quantity = 3, unitPrice = 105, weightGrams = 120 } ],
             total = 315, highValue = false }, StandardRate, Date("2026-07-25"))
@@ -191,14 +191,14 @@ example TaxFor
             total = 200000, highValue = true }, StandardRate, Date("2026-07-25"))
         -> TaxBreakdown { net = 200000, rate = TaxRate(0.10m), rateLabel = "10%", tax = 20000, gross = 220000 }
 
-// === AllocateTax: the total shared out over the lines, adding up to itself ===
-// A qualified invoice states the tax per rate, and the figure it states is the one `TaxFor` produced:
+// === allocateTax: the total shared out over the lines, adding up to itself ===
+// A qualified invoice states the tax per rate, and the figure it states is the one `taxFor` produced:
 // rounded once, over the whole net. A breakdown by line is a reading of that figure and not a second
 // computation of it, so the lines have to sum to it — which is what the invariant says, and what
 // makes an allocation that lost a yen a value nobody can build.
 //
 // Where the lost yen goes is a decision and not an accident. It goes on the last line, which is what
-// a Japanese invoice does, and saying so is the whole difference between this and `TaxRoundedPerLine`
+// a Japanese invoice does, and saying so is the whole difference between this and `taxRoundedPerLine`
 // at the foot of the file: the same flooring, one line's worth of remainder put back.
 data LineTax =
     { sku: Sku
@@ -212,9 +212,9 @@ data TaxAllocation =
     }
     invariant sum(map(.tax, lines)) == taxTotal
 
-behavior AllocateTax : (order: PricedCart, category: TaxCategory, on: Date)
+behavior allocateTax : (order: PricedCart, category: TaxCategory, on: Date)
     -> TaxAllocation | NoRateYet
-    depends on ScheduleOf
+    depends on scheduleOf
     constructs TaxAllocation, LineTax, NoRateYet
 
 let lineNet (line: LineItem): Int = line.quantity * line.unitPrice
@@ -230,8 +230,8 @@ let allocation (order: PricedCart, rate: TaxRate, taxTotal: Int): List<LineTax> 
         tax = lineFloor(line, rate) + (if i == last then remainder else 0) }, order.items)
 }
 
-let AllocateTax (order, category, on, ScheduleOf) =
-    match rateAsOf(ScheduleOf(category), on) with
+let allocateTax (order, category, on, scheduleOf) =
+    match rateAsOf(scheduleOf(category), on) with
         | Some rate -> {
             let taxTotal = Decimal.toInt(FLOOR, Decimal.fromInt(order.total) * rate.value)
             TaxAllocation { lines = allocation(order, rate, taxTotal), taxTotal = taxTotal }
@@ -241,7 +241,7 @@ let AllocateTax (order, category, on, ScheduleOf) =
 // Three lines of 105 yen at ten per cent: the total is 31, the floors are 10 each, and the yen the
 // flooring lost lands on the third line. The lines add up to 31, which is the invariant, and it is
 // the figure the invoice states.
-example AllocateTax
+example allocateTax
     | "the yen the flooring lost lands on the last line" :
         (PricedCart { items =
             [ LineItem { sku = Sku("pen"), quantity = 1, unitPrice = 105, weightGrams = 120 }
@@ -273,20 +273,20 @@ example AllocateTax
 // quietly shifting every total by a yen.
 data PerLineTax = { tax: Int }
 
-behavior TaxRoundedPerLine : (order: PricedCart, category: TaxCategory, on: Date)
+behavior taxRoundedPerLine : (order: PricedCart, category: TaxCategory, on: Date)
     -> PerLineTax | NoRateYet
-    depends on ScheduleOf
+    depends on scheduleOf
     constructs PerLineTax, NoRateYet
 
-let TaxRoundedPerLine (order, category, on, ScheduleOf) =
-    match rateAsOf(ScheduleOf(category), on) with
+let taxRoundedPerLine (order, category, on, scheduleOf) =
+    match rateAsOf(scheduleOf(category), on) with
         | Some rate -> PerLineTax { tax = sum(map(line -> lineFloor(line, rate), order.items)) }
         | None -> NoRateYet { on = on }
 
 // Three lines of 105 yen: taken together 315 × 0.10 = 31.5 → 31 yen; line by line 10.5 → 10 yen
-// three times, which is 30. `AllocateTax` above floors the same three lines and puts the missing yen
+// three times, which is 30. `allocateTax` above floors the same three lines and puts the missing yen
 // back, which is why its lines come to 31 and these come to 30.
-example TaxRoundedPerLine
+example taxRoundedPerLine
     | "rounding per line loses a yen" :
         (PricedCart { items =
             [ LineItem { sku = Sku("pen"), quantity = 1, unitPrice = 105, weightGrams = 120 }
@@ -315,9 +315,9 @@ example TaxRoundedPerLine
         -> NoRateYet { on = Date("2019-09-30") }
 
 // === the contract with the rate table ===
-// ScheduleOf is implemented outside, so these rows are what the outside world is held to: the whole
+// scheduleOf is implemented outside, so these rows are what the outside world is held to: the whole
 // history a category has, oldest change first, and not the one row that happens to apply today.
-example ScheduleOf
+example scheduleOf
     | "the standard rate is the history of its four revisions" :
         (StandardRate)
             -> RateSchedule(

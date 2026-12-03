@@ -47,7 +47,7 @@ public final class JooqUsers {
     private JooqUsers() {
     }
 
-    /** FindUserByEmail: the registration check, and nothing else reads a user by address. */
+    /** findUserByEmail: the registration check, and nothing else reads a user by address. */
     public static final class FindByEmail extends FindUserByEmail {
 
         private final DSLContext dsl;
@@ -63,7 +63,7 @@ public final class JooqUsers {
         }
     }
 
-    /** FindUserByName: the other half of the registration check, and the profile lookup. */
+    /** findUserByName: the other half of the registration check, and the profile lookup. */
     public static final class FindByName extends FindUserByName {
 
         private final DSLContext dsl;
@@ -80,7 +80,7 @@ public final class JooqUsers {
     }
 
     /**
-     * FindLogin: the user and the hash to check a password against, read as one row because they are
+     * findLogin: the user and the hash to check a password against, read as one row because they are
      * read for one purpose. An address with no row is the same UserNotFound a wrong password becomes
      * at the boundary, so nothing here tells a caller which addresses have accounts.
      */
@@ -105,7 +105,7 @@ public final class JooqUsers {
         }
     }
 
-    /** StoreUser: the new row, and the user as stored. */
+    /** storeUser: the new row, and the user as stored. */
     public static final class Store extends StoreUser {
 
         private final DSLContext dsl;
@@ -133,7 +133,7 @@ public final class JooqUsers {
         }
     }
 
-    /** StoreUserUpdate: the changed row, keyed by the username the user had before the change. */
+    /** storeUserUpdate: the changed row, keyed by the username the user had before the change. */
     public static final class Update extends StoreUserUpdate {
 
         private final DSLContext dsl;
@@ -157,7 +157,7 @@ public final class JooqUsers {
         }
     }
 
-    /** StorePassword: the new hash, on its own, because a password is not part of a User. */
+    /** storePassword: the new hash, on its own, because a password is not part of a User. */
     public static final class SetPassword extends StorePassword {
 
         private final DSLContext dsl;
@@ -179,7 +179,7 @@ public final class JooqUsers {
     }
 
     /**
-     * ReadFollowees: everybody one viewer follows, in one query. The whole set is read at once
+     * readFollowees: everybody one viewer follows, in one query. The whole set is read at once
      * because the boundary decides `following` for a page of authors, and asking per author would be
      * one query per row on every listing.
      */
@@ -198,7 +198,7 @@ public final class JooqUsers {
     }
 
     /**
-     * StoreFollow: following twice is following once, so the row is removed before it is written.
+     * storeFollow: following twice is following once, so the row is removed before it is written.
      * An upsert would say the same thing in one statement, but jOOQ cannot emulate one against a
      * table named dynamically — it has no key to conflict on — and these two run inside the
      * controller's transaction anyway.
@@ -224,7 +224,7 @@ public final class JooqUsers {
         }
     }
 
-    /** StoreUnfollow: unfollowing somebody you never followed removes no row and is not an error. */
+    /** storeUnfollow: unfollowing somebody you never followed removes no row and is not an error. */
     public static final class Unfollow extends StoreUnfollow {
 
         private final DSLContext dsl;

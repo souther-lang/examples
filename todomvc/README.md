@@ -16,10 +16,10 @@ checked against its published test suite and pointed at from its (or any) TodoMV
 ## What's here
 
 - `src/main/souther/todomvc.sou` — `Todo`, `Title`, `Position`, `Filter`, and the two pure rules
-  (`VisibleTodos`, `RemainingCount`), each with `example` rows the compiler checks on every build.
-  Every read/write behavior (`StoreTodo`, `ReadTodos`, `FindTodo`, `RenameTodo`, `SetCompleted`,
-  `RepositionTodo`, `RemoveTodo`, `DeleteAllTodos`) is declared with no `let` — injected, on purpose.
-  `Filter`/`VisibleTodos`/`RemainingCount` aren't part of the todo-backend contract itself; they're
+  (`visibleTodos`, `remainingCount`), each with `example` rows the compiler checks on every build.
+  Every read/write behavior (`storeTodo`, `readTodos`, `findTodo`, `renameTodo`, `setCompleted`,
+  `repositionTodo`, `removeTodo`, `deleteAllTodos`) is declared with no `let` — injected, on purpose.
+  `Filter`/`visibleTodos`/`remainingCount` aren't part of the todo-backend contract itself; they're
   there for whatever frontend ends up pointed at the finished app.
 - `src/main/resources/schema.sql` — the `todos` table those injected behaviors read and write.
 - `src/test/java/example/todomvc/TodomvcTest.java` — drives the two pure rules from the Java

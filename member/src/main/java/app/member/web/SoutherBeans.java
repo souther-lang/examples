@@ -17,8 +17,8 @@ import org.springframework.context.annotation.Configuration;
 public class SoutherBeans {
 
     /**
-     * {@code FindMember} を jOOQ 実装で束縛したパイプライン。
-     * 要求集合 {@code {FindMember}} はコンパイラが推論しており、それを満たす実装を注入する。
+     * {@code findMember} を jOOQ 実装で束縛したパイプライン。
+     * 要求集合 {@code {findMember}} はコンパイラが推論しており、それを満たす実装を注入する。
      */
     @Bean
     public 会員を照会し整形する 会員照会パイプライン(DSLContext dsl) {

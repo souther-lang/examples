@@ -12,8 +12,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * Drives todomvc.sou from the boundary, the same way WhodunitTest drives whodunit.sou: raw maps in,
  * the derived decoder reads them into {@code Todo} and {@code Filter}, and the two pure behaviors
- * answer. Nothing here touches StoreTodo, ReadTodos, FindTodo, RenameTodo, SetCompleted,
- * RepositionTodo, RemoveTodo or DeleteAllTodos — those are injected and have no body to drive; see
+ * answer. Nothing here touches storeTodo, readTodos, findTodo, renameTodo, setCompleted,
+ * repositionTodo, removeTodo or deleteAllTodos — those are injected and have no body to drive; see
  * PROMPT.md for who implements them and against what.
  */
 class TodomvcTest {

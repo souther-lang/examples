@@ -73,16 +73,16 @@ let holds (clue: Clue, w: World): Bool =
         | WasElsewhere { who, room } -> Bool.not(stood(w.places, who, room))
         | Innocent { who }           -> w.culprit /= who
 
-// === Solve: the only story the clues let stand ===
+// === solve: the only story the clues let stand ===
 // Exactly one fitting world is a solved puzzle. None is a contradiction — some clue rules out
 // every world. More than one means the clues do not pin the evening down yet.
 
 data Unraveled = { culprit: Suspect, places: List<Placement> }
 
-behavior Solve : (clues: List<Clue>) -> Unraveled | NoConsistentStory | StillAmbiguous
+behavior solve : (clues: List<Clue>) -> Unraveled | NoConsistentStory | StillAmbiguous
     constructs Unraveled, World, Placement
 
-let Solve (clues) = {
+let solve (clues) = {
     let fitting = filter(w -> all(clue -> holds(clue, w), clues), worlds)
     match get(0, fitting) with
         | None   -> NoConsistentStory
@@ -96,7 +96,7 @@ let Solve (clues) = {
 // Each row is a puzzle stated in full: the clues it gives the reader, and the one verdict they
 // force. The first row is the classic — the scene names a room, a sighting and an alibi pin the
 // other two suspects, and only one account of the evening survives.
-example Solve
+example solve
     | "a scene, a sighting and an alibi leave one story standing" :
         ([ CulpritWasIn { room = Kitchen }
          , SawIn { who = Alice, room = Study }
@@ -114,8 +114,8 @@ example Solve
 
 // One clue alone never pins the evening down: every room and every suspect a single clue names still
 // leaves more than one world standing, so each of these answers StillAmbiguous. The rows are here to
-// put each room and each suspect in front of `Solve` at least once.
-example Solve
+// put each room and each suspect in front of `solve` at least once.
+example solve
     | "the deed was done in the Study" : ([ CulpritWasIn { room = Study } ]) -> StillAmbiguous
     | "the deed was done in the Garden" : ([ CulpritWasIn { room = Garden } ]) -> StillAmbiguous
     | "Alice was seen in the Garden" : ([ SawIn { who = Alice, room = Garden } ]) -> StillAmbiguous
@@ -136,7 +136,7 @@ example Solve
     | "Carol was not in the Garden" : ([ WasElsewhere { who = Carol, room = Garden } ]) -> StillAmbiguous
 
 // Rows the generator offered: pairs of clues that pin the evening down once a third is added.
-example Solve
+example solve
     | "the Study deed, Alice in the Kitchen and Bob in the Study name Bob" :
         ([ CulpritWasIn { room = Study }, SawIn { who = Alice, room = Kitchen }, SawIn { who = Bob, room = Study } ])
         -> Unraveled { culprit = Bob

@@ -80,11 +80,11 @@ reason.
 Some things are worth pointing at:
 
 - **A `User` does not carry its password hash.** A `User` is what a response is built from and a
-  derived encoder writes every field it is given, so the hash travels beside it — `FindLogin` answers
+  derived encoder writes every field it is given, so the hash travels beside it — `findLogin` answers
   a `Credentialed`, which never leaves the behavior that reads it.
 - **A failed login answers `InvalidCredentials` whichever half was wrong.** An answer that told an
   unknown address apart from a wrong password would tell a stranger which addresses have accounts.
-- **Authorization is a returned case.** `UpdateArticle`, `DeleteArticle` and `DeleteComment` each
+- **Authorization is a returned case.** `updateArticle`, `deleteArticle` and `deleteComment` each
   answer `NotTheAuthor`, and the boundary only chooses 403 for it. Nothing in the controllers tests an
   author.
 - **So is a decoder's refusal.** A generated decoder answers raoh's `Result`, and a route switches on
@@ -129,7 +129,7 @@ assertInstanceOf(ContractObservation.NoClauseWasBroken.class, observed, observed
 ```
 
 `evaluate` holds the answer to the page somebody wrote out; `checkContract` holds it to the
-behavior's `ensures` and to nothing the row records. `ReadArticles` states two things — that a page
+behavior's `ensures` and to nothing the row records. `readArticles` states two things — that a page
 never holds more than the limit asked for, and that every article in it matches the query it was
 asked with — and the second is the whole of what the `where` underneath is for. That question keeps
 its meaning in a world the rows were not recorded in, where the written page is no longer the answer
@@ -137,7 +137,7 @@ and the declaration still is. What it does not claim is that a clause bore on th
 `NoClauseWasBroken` is the absence of a violation, and the row filtering only on `favoritedBy` proves
 nothing, because an ArticleSummary carries no favouriting for a clause to read.
 
-`ReadArticles` is the behavior worth doing this to. Its input is a sum of two shapes carrying three
+`readArticles` is the behavior worth doing this to. Its input is a sum of two shapes carrying three
 optional filters, so the `where` underneath is assembled differently for every combination — the code
 a reader cannot check by reading. The ten rows in `articles.sou` are ten combinations, and each names
 a way the assembly goes wrong while still reading correctly: a filter dropped, a total counted after
@@ -159,10 +159,10 @@ inputs are still somebody's, and the answer is not. On the other nine rows the t
 with each other, and the clause is blind where the rows are: a tag on its own cannot tell a union
 from an intersection whichever question is asked.
 
-`SlugExists` is the other half. Its `fake` table exists so that `CreateArticle`'s rows have something
+`slugExists` is the other half. Its `fake` table exists so that `createArticle`'s rows have something
 to dispatch to, but it is a statement about the real dependency all the same: that
 `how-to-train-your-dragon` names no article and `taken` does. Nothing had ever checked it — ADR-0093
-compares a fake with its behavior's recorded rows, and `SlugExists` had none. It has two now, stating
+compares a fake with its behavior's recorded rows, and `slugExists` had none. It has two now, stating
 the same inputs, and the test asks both questions of one implementation under one world:
 `evaluate` adjudicates what the behavior owes, `observe` relates what the fake states to what the SQL
 answered, and `alsoBy` ties an entry to the rows stating its input. Read the wrong column and both

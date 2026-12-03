@@ -24,21 +24,21 @@ module blog.identity exposing (
     UsernameTaken,
     InvalidCredentials,
     CannotFollowSelf,
-    HashPassword,
-    VerifyPassword,
-    FindUserByEmail,
-    FindUserByName,
-    FindLogin,
-    StoreUser,
-    StoreUserUpdate,
-    StorePassword,
-    ReadFollowees,
-    StoreFollow,
-    StoreUnfollow,
-    RegisterUser,
-    LoginUser,
-    UpdateUser,
-    Follow
+    hashPassword,
+    verifyPassword,
+    findUserByEmail,
+    findUserByName,
+    findLogin,
+    storeUser,
+    storeUserUpdate,
+    storePassword,
+    readFollowees,
+    storeFollow,
+    storeUnfollow,
+    registerUser,
+    loginUser,
+    updateUser,
+    follow
 )
 
 data Username = String
@@ -64,7 +64,7 @@ data Profile = { username: Username, bio: Bio?, image: ImageUrl? }
 // A User is a Profile with the email nobody else sees. It does not carry the password hash: a User
 // is what a response is built from, and a derived encoder writes every field it is given, so a hash
 // on this type is a hash one careless boundary writes into JSON. The hash travels beside the user
-// instead, which is why StoreUser takes both and findCredentials answers the hash on its own.
+// instead, which is why storeUser takes both and findCredentials answers the hash on its own.
 data User = { ...Profile, email: Email }
 
 data Registration = { username: Username, email: Email, password: Password }
@@ -75,38 +75,38 @@ data Registration = { username: Username, email: Email, password: Password }
 // bean in the Java boundary rather than a rule here. UserNotFound, EmailTaken and UsernameTaken carry
 // no fields and have no `data` line — naming them in an output is what declares them (8.4 unit-data).
 //
-// HashPassword has no row. bcrypt draws a fresh salt on every call, so the same password hashes to a
+// hashPassword has no row. bcrypt draws a fresh salt on every call, so the same password hashes to a
 // different string each time and a row could only name one of them. What the output owes, that
-// VerifyPassword accepts it for the password it came from, is a property of the pair, and the rows
-// for VerifyPassword state it from the other side with hashes that are fixed.
-behavior HashPassword : (password: Password) -> PasswordHash
+// verifyPassword accepts it for the password it came from, is a property of the pair, and the rows
+// for verifyPassword state it from the other side with hashes that are fixed.
+behavior hashPassword : (password: Password) -> PasswordHash
 
-behavior FindUserByEmail : (email: Email) -> User | UserNotFound
+behavior findUserByEmail : (email: Email) -> User | UserNotFound
 
-behavior FindUserByName : (username: Username) -> User | UserNotFound
+behavior findUserByName : (username: Username) -> User | UserNotFound
 
 // Writes a new user and the hash of its password, and answers the user as stored.
-behavior StoreUser : (user: User, hash: PasswordHash) -> User
+behavior storeUser : (user: User, hash: PasswordHash) -> User
 
-// === RegisterUser: the two names that must be free, then the write ===
+// === registerUser: the two names that must be free, then the write ===
 // Both uniqueness rules are checked before anything is written, and each has its own case, so the
 // boundary can say which name was taken rather than reporting one failure for two causes.
-behavior RegisterUser : (registration: Registration) -> User | EmailTaken | UsernameTaken
-    depends on FindUserByEmail, FindUserByName, HashPassword, StoreUser
+behavior registerUser : (registration: Registration) -> User | EmailTaken | UsernameTaken
+    depends on findUserByEmail, findUserByName, hashPassword, storeUser
 
-let RegisterUser (registration, FindUserByEmail, FindUserByName, HashPassword, StoreUser) =
-    match FindUserByEmail(registration.email) with
+let registerUser (registration, findUserByEmail, findUserByName, hashPassword, storeUser) =
+    match findUserByEmail(registration.email) with
         | User -> EmailTaken
         | UserNotFound ->
-            match FindUserByName(registration.username) with
+            match findUserByName(registration.username) with
                 | User -> UsernameTaken
                 | UserNotFound ->
-                    StoreUser(
+                    storeUser(
                         User { username = registration.username
                              , bio = None
                              , image = None
                              , email = registration.email },
-                        HashPassword(registration.password))
+                        hashPassword(registration.password))
 
 // === fake + example: the order of the two checks, with no database ===
 let jake = User { username = Username("jake"), bio = None, image = None
@@ -122,27 +122,27 @@ let gerome = User
 let newcomer = User { username = Username("newcomer"), bio = None, image = None
                     , email = Email("newcomer@example.com") }
 
-fake FindUserByEmail
+fake findUserByEmail
     | (Email("jake@jake.jake")) -> jake
     | (Email("gerome@jake.jake")) -> gerome
     | _ -> UserNotFound
 
-fake FindUserByName
+fake findUserByName
     | (Username("jake")) -> jake
     | (Username("gerome")) -> gerome
     | _ -> UserNotFound
 
-example FindUserByEmail
+example findUserByEmail
     | "an address the table holds finds its user" : (Email("jake@jake.jake")) -> jake
     | "a user's bio and image come back with them" : (Email("gerome@jake.jake")) -> gerome
     | "an address nobody holds is not found" : (Email("nobody@example.com")) -> UserNotFound
 
-example FindUserByName
+example findUserByName
     | "a name the table holds finds its user" : (Username("jake")) -> jake
     | "a user's bio and image come back with them" : (Username("gerome")) -> gerome
     | "a name nobody holds is not found" : (Username("nobody")) -> UserNotFound
 
-fake HashPassword
+fake hashPassword
     | _ -> PasswordHash("$2a$10$fake")
 
 let newcomerInFull    = User { ...newcomer, bio = Bio("Trains dragons"), image = ImageUrl("https://example.com/n.png") }
@@ -150,14 +150,14 @@ let newcomerWithBio   = User { ...newcomer, bio = Bio("Trains dragons") }
 let newcomerWithImage = User { ...newcomer, image = ImageUrl("https://example.com/n.png") }
 
 // The row is written as given, so the user asked for is the user answered.
-fake StoreUser
+fake storeUser
     | (newcomer, PasswordHash("$2a$10$fake")) -> newcomer
     | (newcomerInFull, PasswordHash("$2a$10$fake")) -> newcomerInFull
     | (newcomerWithBio, PasswordHash("$2a$10$fake")) -> newcomerWithBio
     | (newcomerWithImage, PasswordHash("$2a$10$fake")) -> newcomerWithImage
     | _ -> jake
 
-example StoreUser
+example storeUser
     | "the user is inserted and answered as stored" :
         (newcomer, PasswordHash("$2a$10$fake")) -> newcomer
     | "a bio and an image are stored with the user" :
@@ -167,7 +167,7 @@ example StoreUser
     | "an image without a bio is stored as that" :
         (newcomerWithImage, PasswordHash("$2a$10$fake")) -> newcomerWithImage
 
-example RegisterUser
+example registerUser
     | "a free email and a free username are registered" :
         (Registration { username = Username("newcomer"), email = Email("newcomer@example.com")
                       , password = Password("jakejake") })
@@ -186,16 +186,16 @@ example RegisterUser
 // stored; what the domain decides is whether the two names it may have moved are free. The check is
 // skipped when a name did not move, so re-saving a profile unchanged is no lookup at all — and an
 // address only this user holds is not reported as taken against itself.
-behavior StoreUserUpdate : (previous: Username, user: User) -> User
+behavior storeUserUpdate : (previous: Username, user: User) -> User
 
-behavior UpdateUser : (current: User, wanted: User) -> User | EmailTaken | UsernameTaken
-    depends on FindUserByEmail, FindUserByName, StoreUserUpdate
+behavior updateUser : (current: User, wanted: User) -> User | EmailTaken | UsernameTaken
+    depends on findUserByEmail, findUserByName, storeUserUpdate
 
-let UpdateUser (current, wanted, FindUserByEmail, FindUserByName, StoreUserUpdate) = {
+let updateUser (current, wanted, findUserByEmail, findUserByName, storeUserUpdate) = {
     let emailFree =
         if wanted.email == current.email
         then true
-        else match FindUserByEmail(wanted.email) with
+        else match findUserByEmail(wanted.email) with
                  | User         -> false
                  | UserNotFound -> true
     guard emailFree else EmailTaken
@@ -203,22 +203,22 @@ let UpdateUser (current, wanted, FindUserByEmail, FindUserByName, StoreUserUpdat
     let usernameFree =
         if wanted.username == current.username
         then true
-        else match FindUserByName(wanted.username) with
+        else match findUserByName(wanted.username) with
                  | User         -> false
                  | UserNotFound -> true
     guard usernameFree else UsernameTaken
 
-    StoreUserUpdate(current.username, wanted)
+    storeUserUpdate(current.username, wanted)
 }
 
 // A password is a credential rather than part of a User, so changing one writes nowhere near this
 // behavior. It has one rule — Password's invariant — and the decoder is what enforces it, so there
 // is nothing left for a composed behavior to decide and the boundary calls this write directly.
-behavior StorePassword : (username: Username, hash: PasswordHash) -> PasswordHash
+behavior storePassword : (username: Username, hash: PasswordHash) -> PasswordHash
 
 // The column holds whatever string it is given, so what is answered is what was written, down to the
 // shortest hash the invariant admits.
-example StorePassword
+example storePassword
     | "the hash is written and answered as stored" :
         (Username("jake"), PasswordHash("$2y$10$.oAGfwD2DpocAFWxu6lCU.5U0vvOkE9bbf9IbCstwzWgQhEhUY72a"))
         -> PasswordHash("$2y$10$.oAGfwD2DpocAFWxu6lCU.5U0vvOkE9bbf9IbCstwzWgQhEhUY72a")
@@ -235,7 +235,7 @@ let jakeWithImage = User { ...jake, image = ImageUrl("https://example.com/jake.p
 
 // What is stored is the user that was asked for, so the table answers each of the users these rows
 // ask for with itself, and everything else with jake.
-fake StoreUserUpdate
+fake storeUserUpdate
     | (Username("jake"), jakeInFull)        -> jakeInFull
     | (Username("jake"), jakeAtANewAddress) -> jakeAtANewAddress
     | (Username("jake"), jacob)             -> jacob
@@ -245,7 +245,7 @@ fake StoreUserUpdate
     | (Username("jake"), jakeWithImage)     -> jakeWithImage
     | _                                     -> jake
 
-example StoreUserUpdate
+example storeUserUpdate
     | "the row of the previous name is rewritten and the user asked for is answered" :
         (Username("jake"), jakeAtANewAddress) -> jakeAtANewAddress
     | "a new name moves the row, which is still found by the previous one" :
@@ -259,7 +259,7 @@ example StoreUserUpdate
     | "a bio and an image dropped are written as absent" :
         (Username("jake"), jake) -> jake
 
-example UpdateUser
+example updateUser
     | "a user who moved neither name is written back with no lookup at all" :
         (jake, jake) -> jake
     | "moving to an address somebody else holds is refused" :
@@ -291,21 +291,21 @@ example UpdateUser
 data Credentials  = { email: Email, password: Password }
 data Credentialed = { user: User, hash: PasswordHash }
 
-behavior FindLogin : (email: Email) -> Credentialed | UserNotFound
+behavior findLogin : (email: Email) -> Credentialed | UserNotFound
 
-behavior VerifyPassword : (password: Password, hash: PasswordHash) -> Bool
+behavior verifyPassword : (password: Password, hash: PasswordHash) -> Bool
 
 // A failed login answers InvalidCredentials whichever half was wrong. An unknown email and a wrong
 // password are deliberately the same case: an answer that distinguished them would tell a stranger
 // which addresses have accounts.
-behavior LoginUser : (credentials: Credentials) -> User | InvalidCredentials
-    depends on FindLogin, VerifyPassword
+behavior loginUser : (credentials: Credentials) -> User | InvalidCredentials
+    depends on findLogin, verifyPassword
 
-let LoginUser (credentials, FindLogin, VerifyPassword) =
-    match FindLogin(credentials.email) with
+let loginUser (credentials, findLogin, verifyPassword) =
+    match findLogin(credentials.email) with
         | UserNotFound -> InvalidCredentials
         | Credentialed as found ->
-            if VerifyPassword(credentials.password, found.hash)
+            if verifyPassword(credentials.password, found.hash)
             then found.user
             else InvalidCredentials
 
@@ -315,12 +315,12 @@ let LoginUser (credentials, FindLogin, VerifyPassword) =
 let jakeHash   = PasswordHash("$2y$10$.oAGfwD2DpocAFWxu6lCU.5U0vvOkE9bbf9IbCstwzWgQhEhUY72a")
 let geromeHash = PasswordHash("$2y$10$GHvKxs4s7OnR483c/3MUPOY7tgcTcmAK7cy1ohywDZAElSNseGxQW")
 
-fake FindLogin
+fake findLogin
     | (Email("jake@jake.jake")) -> Credentialed { user = jake, hash = jakeHash }
     | (Email("gerome@jake.jake")) -> Credentialed { user = gerome, hash = geromeHash }
     | _ -> UserNotFound
 
-example FindLogin
+example findLogin
     | "the user and the hash stored beside it are read as one row" :
         (Email("jake@jake.jake")) -> Credentialed { user = jake, hash = jakeHash }
     | "a user's bio and image come back with the row" :
@@ -328,19 +328,19 @@ example FindLogin
     | "an address nobody holds is not found" : (Email("nobody@example.com")) -> UserNotFound
 
 // bcrypt answers false for a hash it cannot read, as it does for a wrong password, rather than failing.
-fake VerifyPassword
+fake verifyPassword
     | (Password("jakejake"), jakeHash) -> true
     | (Password("geromepw1"), geromeHash) -> true
     | _ -> false
 
-example VerifyPassword
+example verifyPassword
     | "the password the hash was made from matches it" : (Password("jakejake"), jakeHash) -> true
     | "another user's password matches the other hash" : (Password("geromepw1"), geromeHash) -> true
     | "a wrong password does not match" : (Password("wrongpass"), jakeHash) -> false
     | "a password does not match the hash of another" : (Password("jakejake"), geromeHash) -> false
     | "a stored value that is no bcrypt hash matches nothing" : (Password("jakejake"), PasswordHash("x")) -> false
 
-example LoginUser
+example loginUser
     | "the right password logs the user in" :
         (Credentials { email = Email("jake@jake.jake"), password = Password("jakejake") })
         -> jake
@@ -353,37 +353,37 @@ example LoginUser
 
 // === following ===
 // Only one of the two directions has a rule, and the shapes say so. Following yourself is refused, so
-// Follow is composed and CannotFollowSelf is one of its cases; unfollowing has no rule to state, so
-// there is no behavior wrapping StoreUnfollow and the boundary calls it directly. A composed behavior
+// follow is composed and CannotFollowSelf is one of its cases; unfollowing has no rule to state, so
+// there is no behavior wrapping storeUnfollow and the boundary calls it directly. A composed behavior
 // that only forwarded its argument would state nothing.
 data Followees = { usernames: Set<Username> }
 
-behavior ReadFollowees : (viewer: Username) -> Followees
-behavior StoreFollow   : (follower: Username, followee: Username) -> Followees
-behavior StoreUnfollow : (follower: Username, followee: Username) -> Followees
+behavior readFollowees : (viewer: Username) -> Followees
+behavior storeFollow   : (follower: Username, followee: Username) -> Followees
+behavior storeUnfollow : (follower: Username, followee: Username) -> Followees
 
-behavior Follow : (follower: Username, followee: Username) -> Followees | CannotFollowSelf
-    depends on StoreFollow
+behavior follow : (follower: Username, followee: Username) -> Followees | CannotFollowSelf
+    depends on storeFollow
 
-let Follow (follower, followee, StoreFollow) =
+let follow (follower, followee, storeFollow) =
     if follower == followee
     then CannotFollowSelf
-    else StoreFollow(follower, followee)
+    else storeFollow(follower, followee)
 
 // The follows table the rows below are asked in holds one row: jake follows gerome.
-fake StoreFollow
+fake storeFollow
     | (Username("jake"), Username("gerome")) -> Followees { usernames = [ Username("gerome") ] }
     | (Username("gerome"), Username("jake")) -> Followees { usernames = [ Username("jake") ] }
     | (Username("jake"), Username("newcomer")) -> Followees { usernames = [ Username("gerome"), Username("newcomer") ] }
     | _ -> Followees { usernames = [] }
 
-example ReadFollowees
+example readFollowees
     | "everybody the viewer follows is read at once" :
         (Username("jake")) -> Followees { usernames = [ Username("gerome") ] }
     | "a viewer who follows nobody reads an empty set" :
         (Username("gerome")) -> Followees { usernames = [] }
 
-example StoreFollow
+example storeFollow
     | "following somebody new adds a row beside the old" :
         (Username("jake"), Username("newcomer"))
         -> Followees { usernames = [ Username("gerome"), Username("newcomer") ] }
@@ -392,7 +392,7 @@ example StoreFollow
     | "the first follow of a viewer makes the set of one" :
         (Username("gerome"), Username("jake")) -> Followees { usernames = [ Username("jake") ] }
 
-example StoreUnfollow
+example storeUnfollow
     | "unfollowing removes the row and answers what is left" :
         (Username("jake"), Username("gerome")) -> Followees { usernames = [] }
     | "unfollowing somebody never followed removes nothing and is no error" :
@@ -400,7 +400,7 @@ example StoreUnfollow
     | "a viewer with no follows unfollows into the empty set" :
         (Username("gerome"), Username("jake")) -> Followees { usernames = [] }
 
-example Follow
+example follow
     | "following somebody else adds them to the set" :
         (Username("jake"), Username("gerome"))
         -> Followees { usernames = [ Username("gerome") ] }

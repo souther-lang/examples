@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 /**
- * Runs inventory.sou's {@code InspectBarcode} over the domain: a valid EAN-13 passes, a wrong check
+ * Runs inventory.sou's {@code inspectBarcode} over the domain: a valid EAN-13 passes, a wrong check
  * digit is a scan error. This exercises the generated decode / apply / encode path (the check-digit
  * test is {@code List.indexedMap} + {@code List.sum} over the digits). The module's other behaviors
  * are checked by their {@code example}s at compile time.
@@ -38,7 +38,7 @@ class InventoryTest {
         assertInstanceOf(ScanError.class, InspectBarcode.of().apply(barcode("9784873115659")));
     }
 
-    /** {@code BaySlots} builds shelf codes rather than checking ones that came in: {@code List.range}
+    /** {@code baySlots} builds shelf codes rather than checking ones that came in: {@code List.range}
      *  gives the four levels of the bay and {@code String.padLeft} widens each number to the two
      *  digits {@code Location}'s invariant demands. */
     @Test

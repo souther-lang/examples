@@ -60,10 +60,10 @@ module example.attendance exposing (
     statutoryDailyHours,
     statutoryWeeklyHours,
     upliftRates,
-    TallyMonth,
-    JudgeOvertimeLimits,
-    GrantAnnualLeave,
-    JudgeDesignationDuty
+    tallyMonth,
+    judgeOvertimeLimits,
+    grantAnnualLeave,
+    judgeDesignationDuty
 )
 
 import example.employee ( WeeklyScheduledHours )
@@ -170,10 +170,10 @@ let sumHours (f: (DailyAttendance) -> Hours, days: List<DailyAttendance>): Hours
 
 // Why: the sixty-hour threshold is monthly, so it cannot be applied a day at a time — a month of
 // six-hour days and one of sixty-hour weeks reach it differently. The split is made once, on the total.
-behavior TallyMonth : (days: List<DailyAttendance>) -> MonthlyTally
+behavior tallyMonth : (days: List<DailyAttendance>) -> MonthlyTally
     constructs MonthlyTally, Hours
 
-let TallyMonth (days) = {
+let tallyMonth (days) = {
     let overtime = sumHours(d -> overtimeOn(d), days)
     MonthlyTally
         { ordinary = sumHours(d -> ordinaryOn(d), days)
@@ -240,12 +240,12 @@ let ordinaryBreaches (h: OvertimeHistory): List<LimitBreach> =
     ++ [ AnnualLimitExceeded { limit = Hours(360.0m), actual = h.yearOvertime }
        | h.yearOvertime > 360.0m ]
 
-behavior JudgeOvertimeLimits : (clause: SpecialClause, history: OvertimeHistory)
+behavior judgeOvertimeLimits : (clause: SpecialClause, history: OvertimeHistory)
         -> WithinLimits | LimitsExceeded
     constructs LimitsExceeded, Hours, MonthlyLimitExceeded, AbsoluteMonthlyLimitReached,
                RollingAverageExceeded, AnnualLimitExceeded, TooManyExtendedMonths
 
-let JudgeOvertimeLimits (clause, history) = {
+let judgeOvertimeLimits (clause, history) = {
     let breaches = match clause with
         | WithSpecialClause    -> specialClauseBreaches(history)
         | WithoutSpecialClause -> ordinaryBreaches(history)
@@ -325,7 +325,7 @@ let proportionalEntitlement (weeklyDays: WeeklyWorkDays, band: ServiceYearBand):
 // or fewer (労働基準法施行規則第24条の3第1項). Somebody working 30 hours over three long days accrues the
 // full entitlement, which is why the row is chosen by both fields — and it is the condition a leave
 // system that reads only the day count gets wrong.
-behavior GrantAnnualLeave : (
+behavior grantAnnualLeave : (
     band:       ServiceYearBand,
     weeklyDays: WeeklyWorkDays,
     weekly:     WeeklyScheduledHours,
@@ -333,7 +333,7 @@ behavior GrantAnnualLeave : (
 ) -> LeaveGrant | AttendanceRateTooLow
     constructs LeaveGrant, LeaveDays
 
-let GrantAnnualLeave (band, weeklyDays, weekly, rate) = {
+let grantAnnualLeave (band, weeklyDays, weekly, rate) = {
     guard rate >= 0.8m else AttendanceRateTooLow
     LeaveGrant
         { days = if weekly.value >= 30.0m || weeklyDays >= 5
@@ -345,14 +345,14 @@ let GrantAnnualLeave (band, weeklyDays, weekly, rate) = {
 
 // Why: an employer must see that five of the days are actually taken, for every employee granted ten
 // days or more (労働基準法第39条第7項). The duty follows from the grant rather than from a headcount, so
-// it is asked of the value GrantAnnualLeave already produced — a part-timer granted seven days is not
+// it is asked of the value grantAnnualLeave already produced — a part-timer granted seven days is not
 // under it, and the same person a year later granted ten is.
 data DesignationRequired = { shortfall: Int }
 
-behavior JudgeDesignationDuty : (grant: LeaveGrant, taken: Int) -> DutyDischarged | DesignationRequired
+behavior judgeDesignationDuty : (grant: LeaveGrant, taken: Int) -> DutyDischarged | DesignationRequired
     constructs DesignationRequired
 
-let JudgeDesignationDuty (grant, taken) = {
+let judgeDesignationDuty (grant, taken) = {
     guard grant.days >= 10 else DutyDischarged
     guard taken < 5 else DutyDischarged
     DesignationRequired { shortfall = 5 - taken }
@@ -377,7 +377,7 @@ let sundayShift = DailyAttendance
     , kind = StatutoryHoliday
     }
 
-example TallyMonth
+example tallyMonth
     | "an eight-hour day is all ordinary and no uplift is owed on it" :
         ([ ordinaryDay ])
         -> MonthlyTally { ordinary = Hours(8.0m)
@@ -471,7 +471,7 @@ let busyMonth = OvertimeHistory
     , extendedMonths = 5
     }
 
-example JudgeOvertimeLimits
+example judgeOvertimeLimits
     | "forty hours is inside the ordinary limit and inside the special one" :
         (WithoutSpecialClause, quietMonth) -> WithinLimits
     | "the same forty-hour month has nothing to answer for under a special clause either" :
@@ -631,7 +631,7 @@ example JudgeOvertimeLimits
     )
         -> LimitsExceeded { breaches = [ TooManyExtendedMonths { limit = 6, actual = 8 } ] }
 
-example GrantAnnualLeave
+example grantAnnualLeave
     | "six months in, a full-time employee who attended eight tenths gets ten days" :
         (HalfYear, WeeklyWorkDays(5), WeeklyScheduledHours(40.0m), AttendanceRate(0.8m))
         -> LeaveGrant { days = LeaveDays(10), band = HalfYear }
@@ -705,7 +705,7 @@ example GrantAnnualLeave
     | (HalfYear, WeeklyWorkDays(6), WeeklyScheduledHours(0m), AttendanceRate(0.8m))           -> LeaveGrant { days = LeaveDays(10), band = HalfYear }
     | (HalfYear, WeeklyWorkDays(7), WeeklyScheduledHours(0m), AttendanceRate(0m))             -> AttendanceRateTooLow
 
-example JudgeDesignationDuty
+example judgeDesignationDuty
     | "granted ten and took two, so three more have to be designated" :
         (LeaveGrant { days = LeaveDays(10), band = HalfYear }, 2)
         -> DesignationRequired { shortfall = 3 }

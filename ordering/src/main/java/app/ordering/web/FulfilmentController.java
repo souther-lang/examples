@@ -1,6 +1,6 @@
 // The HTTP boundary for fulfilment, and what the deepened module graph looks like from Java. One
-// request crosses four Souther modules at three import depths — cart's Quote, ordering's Place,
-// inventory's Location as a shelf code, and shipping's PlanPicks — and the controller composes them
+// request crosses four Souther modules at three import depths — cart's quote, ordering's place,
+// inventory's Location as a shelf code, and shipping's planPicks — and the controller composes them
 // the same way it composes any two: run one, match its output, run the next.
 //
 // Nothing about the depth shows up here. shipping imports inventory which imports cart, and the
