@@ -48,19 +48,19 @@ jobs:
       - name: Maven version
         run: mvn --version
 
-      # A cache of this job's own, of what Maven downloaded. A key is saved once, by the first job to
-      # finish, so a key the jobs shared would keep only what that job resolved. What this job
-      # resolves is set by the POMs and by the command below, so the key hashes those; a key not
-      # found starts from the job's last cache.
-      - name: Cache the Maven repository
-        uses: actions/cache@v6
+      # Each job keeps a cache of its own of what Maven downloaded, since the jobs resolve
+      # different things, and saves it again whenever it downloaded more.
+      - uses: ./.github/actions/maven-repository-restore
         with:
-          path: ~/.m2/repository/cached
-          key: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}
-          restore-keys: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
+          cache: build
 
       - name: Build and test the examples
         run: mvn -B --no-transfer-progress verify
+
+      - if: success() || failure()
+        uses: ./.github/actions/maven-repository-save
+        with:
+          cache: build
 
   account:
     # The Clojure example is not a Maven module, so `mvn verify` does not reach it; its .sou is
@@ -76,14 +76,12 @@ jobs:
           java-version: '25'
 
       # The Clojure CLI resolves deps.edn into ~/.m2/repository itself, without Maven, so it reads no
-      # MAVEN_ARGS and the whole directory is what it downloaded. The job has a cache of its own, as
-      # the build has, keyed on what decides what it resolves.
-      - name: Cache the Clojure dependencies
-        uses: actions/cache@v6
+      # MAVEN_ARGS and the whole directory is what it downloaded. The job keeps a cache of its own
+      # of that directory, as the build does of Maven's.
+      - uses: ./.github/actions/maven-repository-restore
         with:
+          cache: account
           path: ~/.m2/repository
-          key: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('account/deps.edn', '.github/workflows/ci.yml') }}
-          restore-keys: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
 
       - name: Install Clojure
         run: |
@@ -96,6 +94,12 @@ jobs:
         run: |
           clojure -X:gen
           clojure -X:test
+
+      - if: success() || failure()
+        uses: ./.github/actions/maven-repository-save
+        with:
+          cache: account
+          path: ~/.m2/repository
 
   issuetracker:
     # The Kotlin example is built with Gradle, so `mvn verify` does not reach it either. `build`
