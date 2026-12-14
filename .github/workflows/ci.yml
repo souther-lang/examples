@@ -13,6 +13,14 @@ on:
 permissions:
   contents: read
 
+# Maven keeps what it downloads under ~/.m2/repository/cached and what a build installs under
+# ~/.m2/repository/installed, so a job caches the first and never what it built itself. It is also
+# told not to fetch the list of prefixes a repository holds before resolving from it: the list only
+# lets it skip asking for what the repository lacks, and Central answers that fetch with HTTP 429 as
+# it does any other. MAVEN_ARGS is read by Maven 3.9 and later, and by nothing but Maven.
+env:
+  MAVEN_ARGS: -Daether.enhancedLocalRepository.split=true -Daether.remoteRepositoryFilter.prefixes=false
+
 jobs:
   version-consistency:
     runs-on: ubuntu-latest
@@ -35,7 +43,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+
+      # The Maven the runner has, which has to be 3.9 or later for MAVEN_ARGS above to be read.
+      - name: Maven version
+        run: mvn --version
+
+      # A cache of this job's own, of what Maven downloaded. A key is saved once, by the first job to
+      # finish, so a key the jobs shared would keep only what that job resolved. What this job
+      # resolves is set by the POMs and by the command below, so the key hashes those; a key not
+      # found starts from the job's last cache.
+      - name: Cache the Maven repository
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository/cached
+          key: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('**/pom.xml', '.github/workflows/ci.yml') }}
+          restore-keys: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
 
       - name: Build and test the examples
         run: mvn -B --no-transfer-progress verify
@@ -52,7 +74,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+
+      # The Clojure CLI resolves deps.edn into ~/.m2/repository itself, without Maven, so it reads no
+      # MAVEN_ARGS and the whole directory is what it downloaded. The job has a cache of its own, as
+      # the build has, keyed on what decides what it resolves.
+      - name: Cache the Clojure dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-${{ hashFiles('account/deps.edn', '.github/workflows/ci.yml') }}
+          restore-keys: maven-${{ runner.os }}-${{ runner.arch }}-${{ github.job }}-
 
       - name: Install Clojure
         run: |
@@ -79,8 +110,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
 
+      # Gradle resolves into ~/.gradle, which setup-gradle caches under a key of this job's own.
+      # Nothing here is a Maven cache: ~/.m2/repository is read only by mavenLocal(), for a
+      # -SNAPSHOT a local `mvn install` of the compiler put there, and no step of this job installs one.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
