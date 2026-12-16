@@ -54,14 +54,15 @@ jobs:
         with:
           cache: build
 
-      - name: Build and test the examples
-        run: mvn -B --no-transfer-progress verify
-
       # What decides whether a job's Maven repository is saved, held to what the Maven here leaves
       # when a download is refused or killed. The Clojure CLI's resolver is Maven Resolver too, and
-      # writes the same record of a completed download.
+      # writes the same record of a completed download. It needs nothing the build resolves, so it
+      # comes first, and is asked whatever the build then does.
       - name: What a Maven cache is saved for
         run: .github/actions/maven-repository-save/verify.sh
+
+      - name: Build and test the examples
+        run: mvn -B --no-transfer-progress verify
 
       - if: success() || failure()
         uses: ./.github/actions/maven-repository-save
