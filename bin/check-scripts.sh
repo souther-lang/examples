@@ -17,9 +17,11 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
+# Every tracked script and workflow but this one, which holds the two forms as the text of its
+# patterns, not as commands.
 files=()
 while IFS= read -r file; do
-  files+=("$file")
+  [ "$file" = bin/check-scripts.sh ] || files+=("$file")
 done < <(git ls-files '*.sh' '.github/workflows/*.yml')
 
 perl -0777 -ne '
