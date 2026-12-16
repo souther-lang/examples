@@ -31,6 +31,8 @@ jobs:
       # some but not all of them.
       - name: Check version consistency
         run: bin/check-version-consistency.sh
+      - name: Check that no script races what it reads or waits for
+        run: bin/check-scripts.sh
 
   build:
     runs-on: ubuntu-latest

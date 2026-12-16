@@ -9,8 +9,17 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
+# The first line `sed -n <script> <file>` prints. sed's output is read whole and cut here: piped into
+# head, sed would be killed once head had its line and had stopped reading, and under pipefail that
+# is a failure that depends on how much sed had left to print.
+first() { # <sed script> <file>
+  local printed
+  printed="$(sed -n "$1" "$2")"
+  printf '%s' "${printed%%$'\n'*}"
+}
+
 property() { # <name>
-  sed -n "s#.*<$1>\(.*\)</$1>.*#\1#p" pom.xml | head -1
+  first "s#.*<$1>\(.*\)</$1>.*#\1#p" pom.xml
 }
 
 core="$(property souther.version)"
@@ -38,36 +47,36 @@ check() { # <label> <found> <expected> <which>
 }
 
 check "account deps.edn souther-runtime" \
-  "$(sed -n 's#.*souther-runtime {:mvn/version "\([^"]*\)".*#\1#p' account/deps.edn | head -1)" \
+  "$(first 's#.*souther-runtime {:mvn/version "\([^"]*\)".*#\1#p' account/deps.edn)" \
   "$core" souther.version
 check "account deps.edn souther-compiler" \
-  "$(sed -n 's#.*souther-compiler {:mvn/version "\([^"]*\)".*#\1#p' account/deps.edn | head -1)" \
+  "$(first 's#.*souther-compiler {:mvn/version "\([^"]*\)".*#\1#p' account/deps.edn)" \
   "$core" souther.version
 check "issuetracker build.gradle.kts southerVersion" \
-  "$(sed -n 's#^ *southerVersion = "\([^"]*\)".*#\1#p' issuetracker/build.gradle.kts | head -1)" \
+  "$(first 's#^ *southerVersion = "\([^"]*\)".*#\1#p' issuetracker/build.gradle.kts)" \
   "$core" souther.version
 check "README souther-maven-plugin snippet southerVersion" \
-  "$(sed -n 's#.*<southerVersion>\([^<]*\)</southerVersion>.*#\1#p' README.md | head -1)" \
+  "$(first 's#.*<southerVersion>\([^<]*\)</southerVersion>.*#\1#p' README.md)" \
   "$core" souther.version
 check "README souther-gradle-plugin snippet southerVersion" \
-  "$(sed -n 's#^ *southerVersion = "\([^"]*\)".*#\1#p' README.md | head -1)" \
+  "$(first 's#^ *southerVersion = "\([^"]*\)".*#\1#p' README.md)" \
   "$core" souther.version
 
 check "issuetracker build.gradle.kts plugin id" \
-  "$(sed -n 's#.*id("org.souther-lang.souther") version "\([^"]*\)".*#\1#p' issuetracker/build.gradle.kts | head -1)" \
+  "$(first 's#.*id("org.souther-lang.souther") version "\([^"]*\)".*#\1#p' issuetracker/build.gradle.kts)" \
   "$plugin" souther.plugin.version
 check "README souther-maven-plugin snippet version" \
-  "$(sed -n '/souther-maven-plugin/{n;s#.*<version>\([^<]*\)</version>.*#\1#p;}' README.md | head -1)" \
+  "$(first '/souther-maven-plugin/{n;s#.*<version>\([^<]*\)</version>.*#\1#p;}' README.md)" \
   "$plugin" souther.plugin.version
 check "README souther-gradle-plugin snippet version" \
-  "$(sed -n 's#.*id("org.souther-lang.souther") version "\([^"]*\)".*#\1#p' README.md | head -1)" \
+  "$(first 's#.*id("org.souther-lang.souther") version "\([^"]*\)".*#\1#p' README.md)" \
   "$plugin" souther.plugin.version
 
 check "account deps.edn raoh" \
-  "$(sed -n 's#.*net.unit8.raoh/raoh {:mvn/version "\([^"]*\)".*#\1#p' account/deps.edn | head -1)" \
+  "$(first 's#.*net.unit8.raoh/raoh {:mvn/version "\([^"]*\)".*#\1#p' account/deps.edn)" \
   "$raoh" raoh.version
 check "issuetracker build.gradle.kts raohVersion" \
-  "$(sed -n 's#.*val raohVersion = "\([^"]*\)".*#\1#p' issuetracker/build.gradle.kts | head -1)" \
+  "$(first 's#.*val raohVersion = "\([^"]*\)".*#\1#p' issuetracker/build.gradle.kts)" \
   "$raoh" raoh.version
 
 if [ "$fail_souther" -ne 0 ]; then
