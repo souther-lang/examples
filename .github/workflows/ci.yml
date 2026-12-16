@@ -32,7 +32,7 @@ jobs:
       - name: Check version consistency
         run: bin/check-version-consistency.sh
       - name: Check that no script races what it reads or waits for
-        run: bin/check-scripts.sh
+        run: ruby bin/check-scripts.rb
 
   build:
     runs-on: ubuntu-latest
@@ -62,6 +62,7 @@ jobs:
       # comes first, and is asked whatever the build then does.
       - name: What a Maven cache is saved for
         run: .github/actions/maven-repository-save/verify.sh
+        timeout-minutes: 3
 
       - name: Build and test the examples
         run: mvn -B --no-transfer-progress verify
