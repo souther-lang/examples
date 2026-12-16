@@ -57,6 +57,12 @@ jobs:
       - name: Build and test the examples
         run: mvn -B --no-transfer-progress verify
 
+      # What decides whether a job's Maven repository is saved, held to what the Maven here leaves
+      # when a download is refused or killed. The Clojure CLI's resolver is Maven Resolver too, and
+      # writes the same record of a completed download.
+      - name: What a Maven cache is saved for
+        run: .github/actions/maven-repository-save/verify.sh
+
       - if: success() || failure()
         uses: ./.github/actions/maven-repository-save
         with:
@@ -99,7 +105,6 @@ jobs:
         uses: ./.github/actions/maven-repository-save
         with:
           cache: account
-          path: ~/.m2/repository
 
   issuetracker:
     # The Kotlin example is built with Gradle, so `mvn verify` does not reach it either. `build`
