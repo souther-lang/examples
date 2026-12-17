@@ -13,6 +13,14 @@ on:
 permissions:
   contents: read
 
+# Maven keeps what it downloads under ~/.m2/repository/cached and what a build installs under
+# ~/.m2/repository/installed, so a job caches the first and never what it built itself. It is also
+# told not to fetch the list of prefixes a repository holds before resolving from it: the list only
+# lets it skip asking for what the repository lacks, and Central answers that fetch with HTTP 429 as
+# it does any other. MAVEN_ARGS is read by Maven 3.9 and later, and by nothing but Maven.
+env:
+  MAVEN_ARGS: -Daether.enhancedLocalRepository.split=true -Daether.remoteRepositoryFilter.prefixes=false
+
 jobs:
   version-consistency:
     runs-on: ubuntu-latest
@@ -23,6 +31,12 @@ jobs:
       # some but not all of them.
       - name: Check version consistency
         run: bin/check-version-consistency.sh
+      - name: Check the workflows' caches and waits, and lint the shell for forms known to race
+        run: ruby bin/check-scripts.rb
+      # What the shell of the scripts means, read by a reader of the shell; the runner has it.
+      # Following what a script sources, and at the severity of a warning: a note is a suggestion.
+      - name: Check the scripts with shellcheck
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck -x --severity=warning
 
   build:
     runs-on: ubuntu-latest
@@ -35,10 +49,32 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+
+      # The Maven the runner has, which has to be 3.9 or later for MAVEN_ARGS above to be read.
+      - name: Maven version
+        run: mvn --version
+
+      # Each job keeps a cache of its own of what Maven downloaded, since the jobs resolve
+      # different things, and saves it again whenever it downloaded more.
+      - uses: ./.github/actions/maven-repository-restore
+        with:
+          cache: build
+
+      # What decides whether a job's Maven repository is saved and what of it, held to the Maven here:
+      # what it leaves when a resolution fails or is killed, and that what the next job starts from
+      # hinders no resolution after it. It needs nothing the build resolves, so it comes first, and is asked
+      # whatever the build then does.
+      - name: What a Maven cache is saved for
+        run: .github/actions/maven-repository-save/verify.sh maven
+        timeout-minutes: 3
 
       - name: Build and test the examples
         run: mvn -B --no-transfer-progress verify
+
+      - if: success() || failure()
+        uses: ./.github/actions/maven-repository-save
+        with:
+          cache: build
 
   account:
     # The Clojure example is not a Maven module, so `mvn verify` does not reach it; its .sou is
@@ -52,7 +88,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+
+      # The Clojure CLI resolves deps.edn into ~/.m2/repository itself, without Maven, so it reads no
+      # MAVEN_ARGS and the whole directory is what it downloaded. The job keeps a cache of its own
+      # of that directory, as the build does of Maven's.
+      - uses: ./.github/actions/maven-repository-restore
+        with:
+          cache: account
+          path: ~/.m2/repository
 
       - name: Install Clojure
         run: |
@@ -60,11 +103,22 @@ jobs:
           chmod +x linux-install.sh
           sudo ./linux-install.sh
 
+      # The same held to the Clojure CLI installed here, which resolves with Maven Resolver too but
+      # configures it, and ends, as it does and not as Maven does.
+      - name: What a Maven cache is saved for
+        run: .github/actions/maven-repository-save/verify.sh clojure
+        timeout-minutes: 3
+
       - name: Generate and test
         working-directory: account
         run: |
           clojure -X:gen
           clojure -X:test
+
+      - if: success() || failure()
+        uses: ./.github/actions/maven-repository-save
+        with:
+          cache: account
 
   issuetracker:
     # The Kotlin example is built with Gradle, so `mvn verify` does not reach it either. `build`
@@ -79,8 +133,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
 
+      # Gradle resolves into ~/.gradle, which setup-gradle caches under a key of this job's own.
+      # Nothing here is a Maven cache: ~/.m2/repository is read only by mavenLocal(), for a
+      # -SNAPSHOT a local `mvn install` of the compiler put there, and no step of this job installs one.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
