@@ -9,7 +9,7 @@
 # how much is written, which the save of a Maven cache lost to a cold cache's list. What such a
 # reader reads is given it whole, or what it answers is asked of the shell: [[ ]], ${text%%$'\n'*}.
 # What is found is the readers written here, `head`, `read`, `grep` with -q, -m, -l or -L and a
-# `sed` that quits, after a pipe, a line break or `command`: the forms a script here writes them in,
+# `sed` that quits, after a pipe, `|` or `|&`, a line break or `command`: the forms a script here writes them in,
 # read by a pattern, and not every way the shell could be told to run one.
 #
 # A wait is two questions with two owners. Whether what it waits for is ready, or has stopped, is
@@ -32,7 +32,7 @@
 # CI runs this as `ruby bin/check-scripts.rb`; Ruby reads the workflows as the YAML they are.
 require "yaml"
 
-INTO_A_READER_THAT_STOPS = /(?<![|])\|(?![|])(?:\s|\\\n)*(?:command\s+)?(?:head\b|read\b|grep\b[^|\n]*\s-(?:-quiet|-silent|-max-count|-files-with|[A-Za-z]*[qlmL])|sed\b[^|\n]*[;{'0-9]\s*q\s*[;}'])/
+INTO_A_READER_THAT_STOPS = /(?<![|])\|&?(?![|])(?:\s|\\\n)*(?:command\s+)?(?:head\b|read\b|grep\b[^|\n]*\s-(?:-quiet|-silent|-max-count|-files-with|[A-Za-z]*[qlmL])|sed\b[^|\n]*[;{'0-9]\s*q\s*[;}'])/
 COUNTED_WAIT = /\bfor\s+\w+\s+in\s+(?:\$\(seq\b[^)]*\)|\{\d+\.\.\d+\})\s*;?\s*do\b(?:(?!\bdone\b).)*\bsleep\b/m
 WAITS = /\bkill\s+-0\b|\b(?:while|until)\b(?:(?!\bdone\b).)*\bsleep\b/m
 ON_A_PASSED_OR_FAILED_JOB = "success()||failure()"
@@ -45,16 +45,25 @@ def code(text)
 end
 
 # A workflow or a composite action at <path>, of <text>: its jobs, each with its own keys and its
-# steps, and, of an action, its steps and what a step writes in `uses` to run it.
+# steps, and, of an action, what a step writes in `uses` to run it; and every step, of its jobs and
+# of an action, each with where it is.
 def workflow(path, text)
   yaml = YAML.safe_load(text) || {}
   jobs = (yaml["jobs"] || {}).map { |name, job| { where: "#{path} #{name}", yaml: job, steps: job["steps"] || [] } }
   action = yaml.key?("runs") ? "./#{File.dirname(path)}" : nil
-  { path: path, jobs: jobs, action: action, steps: jobs.flat_map { |job| job[:steps] } + ((yaml["runs"] || {})["steps"] || []) }
+  { path: path, jobs: jobs, action: action,
+    steps: jobs.flat_map { |job| placed(job[:where], job[:steps]) } + placed(path, (yaml["runs"] || {})["steps"] || []) }
 end
 
-def where(job, step)
-  "#{job[:where]}: #{step['name'] || step['uses'] || code(step['run']).strip.lines.first.to_s.strip}"
+# Each of <steps>, of the job or action <within>, with where it is.
+def placed(within, steps)
+  steps.each_with_index.map { |step, at| [where(within, at, step), step] }
+end
+
+# Where the step <at> of <within> is, for a reader: by its place among the steps and what it is
+# called. What it is called is no step's own, and two may share it, so it is never a key.
+def where(within, at, step)
+  "#{within} steps[#{at}]: #{step['name'] || step['uses'] || code(step['run']).strip.lines.first.to_s.strip}"
 end
 
 # Whether <step> runs a wait: its own run waits, what it runs names one of <scripts>, or it uses one
@@ -70,16 +79,41 @@ end
 def steps_that_wait(scripts, workflows)
   actions = []
   loop do
-    more = workflows.select { |it| it[:action] && !actions.include?(it[:action]) && it[:steps].any? { |step| waits(step, scripts, actions) } }
+    more = workflows.select { |it| it[:action] && !actions.include?(it[:action]) && it[:steps].any? { |_, step| waits(step, scripts, actions) } }
     break if more.empty?
     actions.concat(more.map { |it| it[:action] })
   end
   workflows.flat_map do |it|
     it[:jobs].flat_map do |job|
-      job[:steps].select { |step| waits(step, scripts, actions) }
-                 .map { |step| [where(job, step), job[:yaml].key?("timeout-minutes") || step.key?("timeout-minutes")] }
+      placed(job[:where], job[:steps]).select { |_, step| waits(step, scripts, actions) }
+                                       .map { |at, step| [at, job[:yaml].key?("timeout-minutes") || step.key?("timeout-minutes")] }
     end
   end
+end
+
+# The names of <scripts>, each a path and what it runs, that wait, and of the ones that run them:
+# what one runs names the other by its file name, which two scripts may share, so a name waits where
+# any script of that name does. That is more than the script a step runs where two share a name, and
+# asks a step that runs the other to say how long it may take: what a name runs is not read here.
+def waiting_names(scripts)
+  named = scripts.map { |path, text| [File.basename(path), text] }
+  waiting = named.select { |_, text| text =~ WAITS }.map(&:first).uniq
+  loop do
+    more = named.select { |name, text| !waiting.include?(name) && waiting.any? { |it| text.include?(it) } }.map(&:first).uniq
+    break if more.empty?
+    waiting.concat(more)
+  end
+  waiting
+end
+
+# Where, of <shell>, each a place and what it runs, <pattern> is found.
+def found(pattern, shell)
+  shell.select { |_, runs| runs =~ pattern }.map(&:first)
+end
+
+# The shell of <scripts> and of each step's run of <workflows>, each with where it is.
+def shell(scripts, workflows)
+  scripts + workflows.flat_map { |it| it[:steps].map { |at, step| [at, code(step["run"])] } }
 end
 
 def unbounded(waiting)
@@ -99,6 +133,7 @@ end
  ["git ls-remote o | read first", true],
  ["find \"$repository\" |\n    command head -n 1", true],
  ["find \"$repository\" | \\\n    head -n 1", true],
+ ["seq 100000 |& head -n 1", true],
  ["head -n 20 <<< \"$records\" >&2", false],
  ["printf '%s\\n' \"$x\" | while IFS= read -r l; do :; done", false]].each do |text, found|
   abort "the pattern of a pipe into a reader that stops is wrong of #{text.inspect}" unless (text =~ INTO_A_READER_THAT_STOPS ? true : false) == found
@@ -149,12 +184,41 @@ uses = workflow(".github/workflows/a.yml", <<~YAML)
           timeout-minutes: 3
 YAML
 unless unbounded(steps_that_wait(["verify.sh"], [by_script, inline, uses])) ==
-       [".github/workflows/a.yml neither: ./.github/actions/verify-cache",
-        ".github/workflows/a.yml neither: ./.github/actions/maven/listen",
-        ".github/workflows/a.yml neither: ./verify.sh",
-        ".github/workflows/a.yml neither: Wait for the server",
-        ".github/workflows/a.yml twice: ./.github/actions/verify-cache"]
+       [".github/workflows/a.yml neither steps[0]: ./.github/actions/verify-cache",
+        ".github/workflows/a.yml neither steps[1]: ./.github/actions/maven/listen",
+        ".github/workflows/a.yml neither steps[2]: ./verify.sh",
+        ".github/workflows/a.yml neither steps[3]: Wait for the server",
+        ".github/workflows/a.yml twice steps[0]: ./.github/actions/verify-cache"]
   abort "a wait is not bounded where a job runs it, wherever it is written"
+end
+# Two scripts of one name are both read, in either order, and one that runs one that waits waits.
+named = [["bin/verify.sh", "while [ ! -s port ]; do sleep 1; done"], ["packaging/verify.sh", "echo done"],
+         ["bin/release.sh", "\"$here/verify.sh\""]]
+unless [named, named.reverse].map { |it| waiting_names(it).sort } == [%w[release.sh verify.sh]] * 2
+  abort "a script of a name that another shares is not read for whether it waits"
+end
+# Each step is read apart, however it is called: two of one name that pipe into a reader that stops
+# are two, and two of one name that do not are none, whatever their text joined would be.
+named = workflow(".github/workflows/a.yml", <<~YAML)
+  jobs:
+    j:
+      steps:
+        - name: Say why find | head is not written here
+          run: ./bin/verify.sh
+        - name: List
+          run: |
+            find "$repository" |
+                command head -n 1
+        - name: List
+          run: git ls-remote o | read first
+        - name: Inspect
+          run: "echo done # |"
+        - name: Inspect
+          run: head -n 1 input.txt
+YAML
+unless found(INTO_A_READER_THAT_STOPS, shell([], [named])) ==
+       [".github/workflows/a.yml j steps[1]: List", ".github/workflows/a.yml j steps[2]: List"]
+  abort "a step is not read apart from another of its name"
 end
 unless condition("${{ Success() || failure() }}") == ON_A_PASSED_OR_FAILED_JOB && condition("failure()") != ON_A_PASSED_OR_FAILED_JOB
   abort "a save's condition is not read as GitHub reads its words"
@@ -164,29 +228,16 @@ Dir.chdir(File.expand_path("..", __dir__))
 files = IO.popen(["git", "ls-files", "*.sh", ".github/workflows/*.yml", ".github/workflows/*.yaml",
                   ".github/actions/*/action.yml", ".github/actions/*/action.yaml"], &:read).split("\n")
 abort "git ls-files failed" unless $?.success?
-scripts = files.select { |file| file.end_with?(".sh") }
-workflows = (files - scripts).map { |file| workflow(file, File.read(file)) }
-
-shell = scripts.map { |script| [script, code(File.read(script))] } +
-        workflows.flat_map { |it| it[:steps].map { |step| ["#{it[:path]}: #{step['name'] || step['uses'] || code(step['run']).strip.lines.first.to_s.strip}", code(step["run"])] } }
+scripts = files.select { |file| file.end_with?(".sh") }.map { |file| [file, code(File.read(file))] }
+workflows = files.reject { |file| file.end_with?(".sh") }.map { |file| workflow(file, File.read(file)) }
 
 refused = []
-shell.each do |at, runs|
-  refused << "#{at}: a pipe into a reader that may stop before what writes it has written all" if runs =~ INTO_A_READER_THAT_STOPS
-  refused << "#{at}: a wait that gives up after a count of tries" if runs =~ COUNTED_WAIT
+found(INTO_A_READER_THAT_STOPS, shell(scripts, workflows)).each do |at|
+  refused << "#{at}: a pipe into a reader that may stop before what writes it has written all"
 end
+found(COUNTED_WAIT, shell(scripts, workflows)).each { |at| refused << "#{at}: a wait that gives up after a count of tries" }
 
-# The names of the scripts that wait, and of the ones that run them: what one runs names the other by
-# its file name, which two scripts may share, so each is read, and a name waits where any script of
-# that name does.
-runs = scripts.map { |script| [File.basename(script), code(File.read(script))] }
-waiting = runs.select { |_, text| text =~ WAITS }.map(&:first).uniq
-loop do
-  more = runs.select { |script, text| !waiting.include?(script) && waiting.any? { |it| text.include?(it) } }.map(&:first).uniq
-  break if more.empty?
-  waiting.concat(more)
-end
-waits = steps_that_wait(waiting, workflows)
+waits = steps_that_wait(waiting_names(scripts), workflows)
 abort "no step of a job waits: what is asked of the steps asks nothing" if waits.empty?
 unbounded(waits).each do |step|
   refused << "#{step}: runs a wait, and neither it nor its job says timeout-minutes"
@@ -200,13 +251,13 @@ workflows.each do |it|
     job[:steps].each_with_index do |step, at|
       cache = (step["with"] || {})["cache"]
       if step["uses"] == RESTORE
-        refused << "#{where(job, step)}: restores #{cache} a second time" if restored.key?(cache)
+        refused << "#{where(job[:where], at, step)}: restores #{cache} a second time" if restored.key?(cache)
         restored[cache] ||= at
       elsif step["uses"] == SAVE
-        refused << "#{where(job, step)}: saves #{cache} a second time" if saved.key?(cache)
+        refused << "#{where(job[:where], at, step)}: saves #{cache} a second time" if saved.key?(cache)
         saved[cache] ||= at
         unless condition(step["if"]) == ON_A_PASSED_OR_FAILED_JOB
-          refused << "#{where(job, step)}: run on another condition than success() || failure(): if: #{step['if']}"
+          refused << "#{where(job[:where], at, step)}: run on another condition than success() || failure(): if: #{step['if']}"
         end
       end
     end
