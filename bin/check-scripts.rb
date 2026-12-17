@@ -64,8 +64,9 @@ def waits(step, scripts, actions)
   runs =~ WAITS || scripts.any? { |script| runs.include?(script) } || actions.include?(step["uses"])
 end
 
-# The steps of a job, of <workflows>, that run a wait, each with whether it or its job says how long
-# it may take; a composite action runs one where a step of it does.
+# The steps of a job, of <workflows>, that run a wait, each as what it is said as and whether it or
+# its job says how long it may take; a composite action runs one where a step of it does. Two steps
+# may be said alike, so each is one of a list, and never a key.
 def steps_that_wait(scripts, workflows)
   actions = []
   loop do
@@ -78,11 +79,11 @@ def steps_that_wait(scripts, workflows)
       job[:steps].select { |step| waits(step, scripts, actions) }
                  .map { |step| [where(job, step), job[:yaml].key?("timeout-minutes") || step.key?("timeout-minutes")] }
     end
-  end.to_h
+  end
 end
 
 def unbounded(waiting)
-  waiting.reject { |_, bounded| bounded }.keys
+  waiting.reject { |_, bounded| bounded }.map(&:first)
 end
 
 # <condition> as GitHub reads its words: with no space, whose names are of any case, and the same in
@@ -141,12 +142,18 @@ uses = workflow(".github/workflows/a.yml", <<~YAML)
               sleep 1
             done
         - run: echo none
+    twice:
+      steps:
+        - uses: ./.github/actions/verify-cache
+        - uses: ./.github/actions/verify-cache
+          timeout-minutes: 3
 YAML
 unless unbounded(steps_that_wait(["verify.sh"], [by_script, inline, uses])) ==
        [".github/workflows/a.yml neither: ./.github/actions/verify-cache",
         ".github/workflows/a.yml neither: ./.github/actions/maven/listen",
         ".github/workflows/a.yml neither: ./verify.sh",
-        ".github/workflows/a.yml neither: Wait for the server"]
+        ".github/workflows/a.yml neither: Wait for the server",
+        ".github/workflows/a.yml twice: ./.github/actions/verify-cache"]
   abort "a wait is not bounded where a job runs it, wherever it is written"
 end
 unless condition("${{ Success() || failure() }}") == ON_A_PASSED_OR_FAILED_JOB && condition("failure()") != ON_A_PASSED_OR_FAILED_JOB
@@ -169,11 +176,13 @@ shell.each do |at, runs|
   refused << "#{at}: a wait that gives up after a count of tries" if runs =~ COUNTED_WAIT
 end
 
-# The scripts that wait, and the ones that run them, by file name.
-runs = scripts.map { |script| [File.basename(script), code(File.read(script))] }.to_h
-waiting = runs.select { |_, text| text =~ WAITS }.keys
+# The names of the scripts that wait, and of the ones that run them: what one runs names the other by
+# its file name, which two scripts may share, so each is read, and a name waits where any script of
+# that name does.
+runs = scripts.map { |script| [File.basename(script), code(File.read(script))] }
+waiting = runs.select { |_, text| text =~ WAITS }.map(&:first).uniq
 loop do
-  more = runs.select { |script, text| !waiting.include?(script) && waiting.any? { |it| text.include?(it) } }.keys
+  more = runs.select { |script, text| !waiting.include?(script) && waiting.any? { |it| text.include?(it) } }.map(&:first).uniq
   break if more.empty?
   waiting.concat(more)
 end
