@@ -14,8 +14,8 @@
 # write. That writer is killed by SIGPIPE, and under pipefail the pipeline fails with it: a race on
 # how much is written, which the save of a Maven cache lost to a cold cache's list. So a pipe, `|` or
 # `|&`, feeds only a command that reads its input to the end, by its name: READS_WHOLE, `grep` asked
-# for no more than whether or so many, a `sed` that does not quit, an `awk` that does not exit, and a
-# `while` loop that does not leave before its input does. What such a reader would read is otherwise
+# for no more than whether or so many, a `sed` that does not quit, an `awk` that does not exit, a
+# `curl` that reads its options from it, and a `while` loop that does not leave before its input does. What such a reader would read is otherwise
 # given it whole, or what it answers is asked of the shell: [[ ]], ${text%%$'\n'*}.
 #
 # A wait is two questions with two owners. Whether what it waits for is ready, or has stopped, is
@@ -53,6 +53,9 @@ GREP_STOPS = /\s-(?:-(?:quiet|silent|max-count|files-with)|[A-Za-z]*[qmlL])/
 # A sed script with a command that quits: `q` or `Q` where a command starts and ends.
 SED_QUITS = /(?:\A|[;{'"\s\d\/])[qQ](?=\s*(?:[;}'"\d]|\z))/
 AWK_EXITS = /\bexit\b/
+# A curl told to read its options from its input, which it reads to the end where it reads its
+# options, before it sends anything.
+CURL_CONFIGURED = /\s(?:-K|--config)\s+-(?:\s|\z)/
 # What counts: arithmetic, a comparison of numbers, the shell's count of seconds, a sequence.
 COUNTS = /\$\(\(|\(\(|\blet\s|\bexpr\s|\bSECONDS\b|\s-(?:lt|le|gt|ge|eq|ne)\s|\bseq\b/
 LOOPS = %w[while until for select].freeze
@@ -81,6 +84,7 @@ def reads_whole?(part)
   return part.own !~ GREP_STOPS if command == "grep"
   return part.own !~ SED_QUITS if command == "sed"
   return part.own !~ AWK_EXITS if command == "awk"
+  return part.own =~ CURL_CONFIGURED ? true : false if command == "curl"
 
   false
 end
@@ -305,6 +309,10 @@ end
   "find . | awk 'NR == 1 { print; exit }'" => true,
   "find . | xargs echo" => true,
   "find . | while read -r f; do\n  break\ndone" => true,
+  "x=`date`" => true,
+  "printf '%s' \"$data\" | curl -T - \"$url\"" => true,
+  "printf 'header = \"%s\"\\n' \"$h\" | curl -q -K - \"$@\"" => false,
+  "# printf '%s\\n' \"$records\" | head -n 20" => false,
   "head -n 20 <<< \"$records\" >&2" => false,
   "find . | LC_ALL=C sort" => false,
   "find . | sed -n 's/q/x/p'" => false,
