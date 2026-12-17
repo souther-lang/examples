@@ -143,7 +143,7 @@ def workflow(path, text)
   outer = (yaml["defaults"] || {}).dig("run", "shell")
   jobs = (yaml["jobs"] || {}).map do |name, job|
     { where: "#{path} #{name}", yaml: job, steps: job["steps"] || [],
-      shell: (job["defaults"] || {}).dig("run", "shell") || outer || runner_shell(job["runs-on"]) }
+      shell: (job["defaults"] || {}).dig("run", "shell") || outer || runner_shell(job) }
   end
   action = yaml.key?("runs") ? "./#{File.dirname(path)}" : nil
   { path: path, jobs: jobs, action: action,
@@ -151,13 +151,22 @@ def workflow(path, text)
            placed(path, (yaml["runs"] || {})["steps"] || [], nil) }
 end
 
-# The shell GitHub runs a step's run with on <runs_on>, where the step and its job name none: pwsh on
-# Windows, bash elsewhere, and unknown where the runner is an expression.
-def runner_shell(runs_on)
-  named = Array(runs_on).join(" ")
-  return nil if named.include?("${{")
-
-  named.include?("windows") ? "pwsh" : "bash"
+# The shell GitHub runs a step's run with on the runners of <job>, where the step and the job name
+# none: pwsh on Windows and bash elsewhere. A runner named `${{ matrix.<name> }}` is each value the
+# job's matrix gives that name, in its list or in an entry it includes; where those are not all of
+# one kind, or a runner is named by any other expression, nil, which the text does not tell.
+def runner_shell(job)
+  runs_on = job["runs-on"]
+  named = runs_on.to_s[/\A\$\{\{\s*matrix\.([A-Za-z0-9_-]+)\s*\}\}\z/, 1]
+  runners = if named
+              matrix = (job["strategy"] || {})["matrix"] || {}
+              Array(matrix[named]) + Array(matrix["include"]).map { |it| it[named] }.compact
+            else
+              [runs_on]
+            end
+  shells = runners.map { |it| Array(it).join(" ") }
+                  .map { |it| it.include?("${{") ? nil : it.include?("windows") ? "pwsh" : "bash" }.uniq
+  shells.size == 1 ? shells.first : nil
 end
 
 # Each of <steps>, of the job or action <within>, with where it is and its shell, where <shell> is
@@ -417,10 +426,40 @@ named = workflow(".github/workflows/a.yml", <<~YAML)
           run: "echo done # |"
         - name: Inspect
           run: head -n 1 input.txt
+    windows:
+      runs-on: windows-latest
+      steps:
+        - run: Get-ChildItem | Select-Object -First 1
+    linux:
+      strategy:
+        matrix:
+          runner: [ubuntu-latest]
+          include:
+            - { runner: ubuntu-24.04-arm, image: debian }
+      runs-on: ${{ matrix.runner }}
+      steps:
+        - run: echo done
+    mixed:
+      strategy:
+        matrix:
+          include:
+            - { on: ubuntu-latest }
+            - { on: windows-latest }
+      runs-on: ${{ matrix.on }}
+      steps:
+        - run: echo done
+        - shell: bash
+          run: echo done
+    unnamed:
+      runs-on: ${{ inputs.runner }}
+      steps:
+        - run: echo done
 YAML
 found = runs([named]).select { |it| it[:refused] || !refused_of(it[:where], it[:parts]).empty? }.map { |it| it[:where] }
-unless found == [".github/workflows/a.yml j steps[1]: List", ".github/workflows/a.yml j steps[2]: List"]
-  abort "a step is not read apart from another of its name"
+unless found == [".github/workflows/a.yml j steps[1]: List", ".github/workflows/a.yml j steps[2]: List",
+                 ".github/workflows/a.yml mixed steps[0]: echo done",
+                 ".github/workflows/a.yml unnamed steps[0]: echo done"]
+  abort "a step is not read apart from another of its name, or by the shell that runs it"
 end
 unless condition("${{ Success() || failure() }}") == ON_A_PASSED_OR_FAILED_JOB && condition("failure()") != ON_A_PASSED_OR_FAILED_JOB
   abort "a save's condition is not read as GitHub reads its words"
