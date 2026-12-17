@@ -46,8 +46,8 @@ check "account deps.edn souther-compiler" \
 check "issuetracker build.gradle.kts southerVersion" \
   "$(sed -n 's#^ *southerVersion = "\([^"]*\)".*#\1#p' issuetracker/build.gradle.kts | head -1)" \
   "$core" souther.version
-check "README souther-maven-plugin snippet southerVersion" \
-  "$(sed -n 's#.*<southerVersion>\([^<]*\)</southerVersion>.*#\1#p' README.md | head -1)" \
+check "README souther-runtime snippet version" \
+  "$(sed -n 's#.*<artifactId>souther-runtime</artifactId><version>\([^<]*\)</version>.*#\1#p' README.md | head -1)" \
   "$core" souther.version
 check "README souther-gradle-plugin snippet southerVersion" \
   "$(sed -n 's#^ *southerVersion = "\([^"]*\)".*#\1#p' README.md | head -1)" \

@@ -34,7 +34,7 @@
     <properties>
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <souther.version>0.4.1</souther.version>
+        <souther.version>0.5.0</souther.version>
         <souther.plugin.version>0.2.0</souther.plugin.version>
         <raoh.version>0.9.0</raoh.version>
         <junit.version>6.1.3</junit.version>
@@ -74,15 +74,13 @@
         <plugins>
             <!-- `.sou` under src/main/souther is compiled into target/classes at process-sources,
                  before javac, so the hand-written Java is compiled against the generated types and
-                 the jar carries them. What the plugin runs is souther-build-driver at
-                 ${souther.version}, resolved like any other dependency. -->
+                 the jar carries them. What the plugin runs is souther-build-driver at the version
+                 of the souther-runtime a module declares, ${souther.version} from the management
+                 above, resolved like any other dependency. -->
             <plugin>
                 <groupId>org.souther-lang</groupId>
                 <artifactId>souther-maven-plugin</artifactId>
                 <version>${souther.plugin.version}</version>
-                <configuration>
-                    <southerVersion>${souther.version}</southerVersion>
-                </configuration>
                 <executions>
                     <execution>
                         <goals><goal>compile</goal></goals>

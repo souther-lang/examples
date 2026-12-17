@@ -12,13 +12,13 @@ plugins {
     // Compiles src/main/souther into the main source set: the generated classes reach the Kotlin
     // compilation, the test compile class path and the jar, and the runtime they call is added at
     // the version that compiled them.
-    id("org.souther-lang.souther") version "0.1.0"
+    id("org.souther-lang.souther") version "0.2.0"
 }
 
 souther {
     // A -SNAPSHOT is published nowhere, so it resolves from the local repository that `mvn install`
     // of the compiler put it in — settings.gradle.kts declares mavenLocal() for that.
-    southerVersion = "0.4.1"
+    southerVersion = "0.5.0"
 }
 
 val raohVersion = "0.9.0"
