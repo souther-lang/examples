@@ -56,12 +56,12 @@ jobs:
         with:
           cache: build
 
-      # What decides whether a job's Maven repository is saved, held to what the Maven here leaves
-      # when a download is refused or killed. The Clojure CLI's resolver is Maven Resolver too, and
-      # writes the same record of a completed download. It needs nothing the build resolves, so it
-      # comes first, and is asked whatever the build then does.
+      # What decides whether a job's Maven repository is saved and what of it, held to the Maven here:
+      # what it leaves when a resolution fails or is killed, and that what is kept of that hinders no
+      # resolution after it. It needs nothing the build resolves, so it comes first, and is asked
+      # whatever the build then does.
       - name: What a Maven cache is saved for
-        run: .github/actions/maven-repository-save/verify.sh
+        run: .github/actions/maven-repository-save/verify.sh maven
         timeout-minutes: 3
 
       - name: Build and test the examples
@@ -98,6 +98,12 @@ jobs:
           curl -fsSL -o linux-install.sh https://download.clojure.org/install/linux-install.sh
           chmod +x linux-install.sh
           sudo ./linux-install.sh
+
+      # The same held to the Clojure CLI installed here, which resolves with Maven Resolver too but
+      # configures it, and ends, as it does and not as Maven does.
+      - name: What a Maven cache is saved for
+        run: .github/actions/maven-repository-save/verify.sh clojure
+        timeout-minutes: 3
 
       - name: Generate and test
         working-directory: account

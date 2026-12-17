@@ -1,119 +1,239 @@
 # Fails if the shell this repository runs is written so that whether it passes depends on how fast
 # the machine is, which no change here makes, or if a Maven cache's save is run where it saves
 # nothing a job downloaded. The shell is every tracked shell script and the `run` of every step of a
-# workflow or a composite action, each with no comment line, where the words of a command are said
-# without running them.
+# workflow or a composite action that bash runs, each read as bin/shell.rb reads it: as commands and
+# their parts, where the words of a command said in a comment, a quote or a document are not run.
+#
+# Each rule is said as what is let through, and what it does not know is refused: a form the reading
+# does not read as the shell does, a command after a pipe it does not know to read to the end, a
+# sleep anywhere but in the one shape of a wait, a step whose shell it cannot tell. So a new way to
+# write the thing a rule is about stops here, and the reply is to write it the known way or to add
+# it to what is known with why, and not that it passed unseen.
 #
 # A pipe into a reader that stops before the end closes it while what writes it may have more to
 # write. That writer is killed by SIGPIPE, and under pipefail the pipeline fails with it: a race on
-# how much is written, which the save of a Maven cache lost to a cold cache's list. What such a
-# reader reads is given it whole, or what it answers is asked of the shell: [[ ]], ${text%%$'\n'*}.
-# What is found is the readers written here, `head`, `read`, `grep` with -q, -m, -l or -L and a
-# `sed` that quits, after a pipe, `|` or `|&`, a line break or `command`: the forms a script here writes them in,
-# read by a pattern, and not every way the shell could be told to run one.
+# how much is written, which the save of a Maven cache lost to a cold cache's list. So a pipe, `|` or
+# `|&`, feeds only a command that reads its input to the end, by its name: READS_WHOLE, `grep` asked
+# for no more than whether or so many, a `sed` that does not quit, an `awk` that does not exit, and a
+# `while` loop that does not leave before its input does. What such a reader would read is otherwise
+# given it whole, or what it answers is asked of the shell: [[ ]], ${text%%$'\n'*}.
 #
 # A wait is two questions with two owners. Whether what it waits for is ready, or has stopped, is
 # the shell's that waits, and it asks for as long as that is running: a count of tries gives up
 # after so many seconds, and how many a machine takes to start a process is not this repository's to
 # say. How long it may take is the workflow's, as a timeout-minutes, which GitHub reads of a job and
-# of a job's step and of nothing in a composite action. A wait is a loop that sleeps until something
-# is so, and a question whether a process still runs. So a step of a job that runs one, written in
-# its own run, in a script it runs or in a composite action it uses, says how long it may take, or
-# its job does.
+# of a job's step and of nothing in a composite action. So a `sleep` is only ever the pause of a
+# `while` or `until` loop that counts nothing, in its condition or its body: no arithmetic, no
+# comparison of numbers, no SECONDS; a `for` or `select` that sleeps counts the items it goes
+# through, and a sleep outside a loop waits for a time the script chose. A wait is a sleep, or a
+# question whether a process still runs; a step of a job that runs one, in its own run, in a script
+# it runs or in a composite action it uses, says how long it may take, or its job does.
 #
 # maven-repository-save reads what the restore of the job's cache recorded under the cache's name,
 # and where there is no record it saves nothing, as for a job that failed before its restore. So in
-# each job a cache is restored once and saved once, after: a save named otherwise, or a restore with
-# no save, never saves. The save runs where the job passed and where it failed, and not where it was
-# cancelled, as its description says, with `success() || failure()`. That is the one condition
-# taken: whether another holds the same is a question of how GitHub evaluates it, which reading its
-# text cannot answer.
+# each job a cache is restored once, with no condition, and saved once, as the job's last step: then
+# every step of the job runs between the two, and what any of them downloads is saved. The save
+# runs where the job passed and where it failed, and not where it was cancelled, as its description
+# says, with `success() || failure()`. That is the one condition taken: whether another holds the
+# same is a question of how GitHub evaluates it, which reading its text cannot answer.
 #
 # CI runs this as `ruby bin/check-scripts.rb`; Ruby reads the workflows as the YAML they are.
 require "yaml"
+require_relative "shell"
 
-INTO_A_READER_THAT_STOPS = /(?<![|])\|&?(?![|])(?:\s|\\\n)*(?:command\s+)?(?:head\b|read\b|grep\b[^|\n]*\s-(?:-quiet|-silent|-max-count|-files-with|[A-Za-z]*[qlmL])|sed\b[^|\n]*[;{'0-9]\s*q\s*[;}'])/
-COUNTED_WAIT = /\bfor\s+\w+\s+in\s+(?:\$\(seq\b[^)]*\)|\{\d+\.\.\d+\})\s*;?\s*do\b(?:(?!\bdone\b).)*\bsleep\b/m
-WAITS = /\bkill\s+-0\b|\b(?:while|until)\b(?:(?!\bdone\b).)*\bsleep\b/m
 ON_A_PASSED_OR_FAILED_JOB = "success()||failure()"
 RESTORE = "./.github/actions/maven-repository-restore"
 SAVE = "./.github/actions/maven-repository-save"
 
-# What shell <text> runs: its lines but the ones that are comments.
-def code(text)
-  text.to_s.lines.reject { |line| line.strip.start_with?("#") }.join
+# What reads its input to the end whatever it is given, by its name.
+READS_WHOLE = %w[base64 cat cksum cut diff gzip jq md5sum od sha1sum sha256sum sha512sum shasum sort
+                 tail tar tee tr uniq wc xz zstd].freeze
+# A grep that stops at the first line it matches, or at so many, or once it knows a file matches.
+GREP_STOPS = /\s-(?:-(?:quiet|silent|max-count|files-with)|[A-Za-z]*[qmlL])/
+# A sed script with a command that quits: `q` or `Q` where a command starts and ends.
+SED_QUITS = /(?:\A|[;{'"\s\d\/])[qQ](?=\s*(?:[;}'"\d]|\z))/
+AWK_EXITS = /\bexit\b/
+# What counts: arithmetic, a comparison of numbers, the shell's count of seconds, a sequence.
+COUNTS = /\$\(\(|\(\(|\blet\s|\bexpr\s|\bSECONDS\b|\s-(?:lt|le|gt|ge|eq|ne)\s|\bseq\b/
+LOOPS = %w[while until for select].freeze
+LEAVES = %w[break exit return].freeze
+
+# The name of the command <part> runs: its first word after the reserved words and assignments
+# before it, and after `command`, `exec` or `env`, which run what follows; of a path, its last name.
+def command_of(part)
+  own = part.own
+  loop do
+    stripped = own.sub(/\A(?:!|\{|do|then|else|elif|time)(?:\s+|\z)/, "")
+                  .sub(/\A[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=(?:'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"])*(?:\s+|\z)/, "")
+                  .sub(/\A(?:command|exec|env)(?:\s+-\S+)*(?:\s+|\z)/, "")
+    break if stripped == own
+
+    own = stripped
+  end
+  word = own[/\A(?:'([^']*)'|"([^"]*)"|(\S+))/, 0].to_s.delete("'\"")
+  word.empty? ? "" : File.basename(word)
+end
+
+# Whether <part> reads what a pipe gives it to the end; a `while` is asked of its body at its end.
+def reads_whole?(part)
+  command = command_of(part)
+  return true if READS_WHOLE.include?(command) || command == "while"
+  return part.own !~ GREP_STOPS if command == "grep"
+  return part.own !~ SED_QUITS if command == "sed"
+  return part.own !~ AWK_EXITS if command == "awk"
+
+  false
+end
+
+# What <parts>, a list of the shell in the order the shell reads it, of <where>, is refused for, of
+# pipes and of sleeps, each with where it is; and the groups of each part read the same, apart.
+def refused_of(where, parts)
+  refused = []
+  frames = []
+  parts.each_with_index do |part, at|
+    command = command_of(part)
+    fed = at.positive? && parts[at - 1].pipes?
+    if fed && !reads_whole?(part)
+      refused << "#{where}: a pipe into #{part.own.lines.first.strip}, which is not known to read all it is given"
+    end
+    frames.each { |frame| frame[:parts] << part }
+    if LOOPS.include?(command)
+      frames << { kind: command, parts: [part], fed: fed, sleeps: 0 }
+    elsif command == "done" && !frames.empty?
+      frame = frames.pop
+      body = frame[:parts]
+      if frame[:fed] && body.any? { |it| LEAVES.include?(command_of(it)) }
+        refused << "#{where}: a pipe into a while loop that may leave before its input does"
+      end
+      if frame[:sleeps].positive? && !%w[while until].include?(frame[:kind])
+        refused << "#{where}: a #{frame[:kind]} loop that sleeps, a wait that gives up after a count of tries"
+      elsif frame[:sleeps].positive? && body.any? { |it| it.code =~ COUNTS }
+        refused << "#{where}: a #{frame[:kind]} loop that sleeps and counts, a wait that gives up after a count of tries"
+      end
+    elsif command == "sleep"
+      if frames.empty?
+        refused << "#{where}: a sleep that is no loop's pause, a wait for a time the script chose"
+      else
+        frames.last[:sleeps] += 1
+      end
+    end
+    part.groups.each { |group| refused.concat(refused_of(where, group.parts)) }
+  end
+  refused << "#{where}: a loop this does not see the end of" unless frames.empty?
+  refused
+end
+
+# Whether <parts>, or what they hold, wait: a sleep, or a question whether a process still runs.
+def waits?(parts)
+  parts.flat_map(&:and_what_it_holds).any? do |part|
+    command = command_of(part)
+    command == "sleep" || (command == "kill" && part.own =~ /\s-0(?:\s|\z)/)
+  end
 end
 
 # A workflow or a composite action at <path>, of <text>: its jobs, each with its own keys and its
 # steps, and, of an action, what a step writes in `uses` to run it; and every step, of its jobs and
-# of an action, each with where it is.
+# of an action, each with where it is and the shell that runs it.
 def workflow(path, text)
   yaml = YAML.safe_load(text) || {}
-  jobs = (yaml["jobs"] || {}).map { |name, job| { where: "#{path} #{name}", yaml: job, steps: job["steps"] || [] } }
+  outer = (yaml["defaults"] || {}).dig("run", "shell")
+  jobs = (yaml["jobs"] || {}).map do |name, job|
+    { where: "#{path} #{name}", yaml: job, steps: job["steps"] || [],
+      shell: (job["defaults"] || {}).dig("run", "shell") || outer || runner_shell(job["runs-on"]) }
+  end
   action = yaml.key?("runs") ? "./#{File.dirname(path)}" : nil
   { path: path, jobs: jobs, action: action,
-    steps: jobs.flat_map { |job| placed(job[:where], job[:steps]) } + placed(path, (yaml["runs"] || {})["steps"] || []) }
+    steps: jobs.flat_map { |job| placed(job[:where], job[:steps], job[:shell]) } +
+           placed(path, (yaml["runs"] || {})["steps"] || [], nil) }
 end
 
-# Each of <steps>, of the job or action <within>, with where it is.
-def placed(within, steps)
-  steps.each_with_index.map { |step, at| [where(within, at, step), step] }
+# The shell GitHub runs a step's run with on <runs_on>, where the step and its job name none: pwsh on
+# Windows, bash elsewhere, and unknown where the runner is an expression.
+def runner_shell(runs_on)
+  named = Array(runs_on).join(" ")
+  return nil if named.include?("${{")
+
+  named.include?("windows") ? "pwsh" : "bash"
+end
+
+# Each of <steps>, of the job or action <within>, with where it is and its shell, where <shell> is
+# the one a step that names none is run with.
+def placed(within, steps, shell)
+  steps.each_with_index.map { |step, at| { where: where(within, at, step), step: step, shell: step["shell"] || shell } }
 end
 
 # Where the step <at> of <within> is, for a reader: by its place among the steps and what it is
 # called. What it is called is no step's own, and two may share it, so it is never a key.
 def where(within, at, step)
-  "#{within} steps[#{at}]: #{step['name'] || step['uses'] || code(step['run']).strip.lines.first.to_s.strip}"
+  "#{within} steps[#{at}]: #{step['name'] || step['uses'] || step['run'].to_s.strip.lines.first.to_s.strip}"
 end
 
-# Whether <step> runs a wait: its own run waits, what it runs names one of <scripts>, or it uses one
-# of <actions>.
-def waits(step, scripts, actions)
-  runs = code(step["run"])
-  runs =~ WAITS || scripts.any? { |script| runs.include?(script) } || actions.include?(step["uses"])
+# Whether a step's <shell> is bash, which reads its run as a script here is read.
+def bash?(shell)
+  !shell.nil? && (shell == "bash" || shell == "sh" || shell.start_with?("bash "))
+end
+
+# Each step's run of <workflows> that bash runs, read: where it is, and its parts or why it is refused.
+def runs(workflows)
+  workflows.flat_map { |it| it[:steps] }.select { |placed| placed[:step]["run"] }.map do |placed|
+    if placed[:shell].nil?
+      { where: placed[:where], refused: "a step whose shell is not told, on a runner an expression names: say shell:" }
+    elsif !bash?(placed[:shell])
+      nil
+    else
+      read(placed[:where], placed[:step]["run"].to_s)
+    end
+  end.compact
+end
+
+# <text>, of <where>, read: what it runs, its commands' code with no comment and no document, and
+# its parts; or why it is refused.
+def read(where, text)
+  commands = Shell.commands(where, text)
+  { where: where, code: commands.map(&:code).join("\n"), parts: commands.flat_map(&:parts) }
+rescue Shell::Refused => e
+  { where: where, refused: e.message }
 end
 
 # The steps of a job, of <workflows>, that run a wait, each as what it is said as and whether it or
 # its job says how long it may take; a composite action runs one where a step of it does. Two steps
 # may be said alike, so each is one of a list, and never a key.
 def steps_that_wait(scripts, workflows)
+  waiting = lambda do |placed, actions|
+    run = placed[:step]["run"] && bash?(placed[:shell]) ? read(placed[:where], placed[:step]["run"].to_s) : {}
+    waits?(run[:parts] || []) || scripts.any? { |script| run[:code].to_s.include?(script) } ||
+      actions.include?(placed[:step]["uses"])
+  end
   actions = []
   loop do
-    more = workflows.select { |it| it[:action] && !actions.include?(it[:action]) && it[:steps].any? { |_, step| waits(step, scripts, actions) } }
+    more = workflows.select { |it| it[:action] && !actions.include?(it[:action]) && it[:steps].any? { |placed| waiting.call(placed, actions) } }
     break if more.empty?
+
     actions.concat(more.map { |it| it[:action] })
   end
   workflows.flat_map do |it|
     it[:jobs].flat_map do |job|
-      placed(job[:where], job[:steps]).select { |_, step| waits(step, scripts, actions) }
-                                       .map { |at, step| [at, job[:yaml].key?("timeout-minutes") || step.key?("timeout-minutes")] }
+      placed(job[:where], job[:steps], job[:shell]).select { |placed| waiting.call(placed, actions) }
+                                                  .map { |placed| [placed[:where], job[:yaml].key?("timeout-minutes") || placed[:step].key?("timeout-minutes")] }
     end
   end
 end
 
-# The names of <scripts>, each a path and what it runs, that wait, and of the ones that run them:
-# what one runs names the other by its file name, which two scripts may share, so a name waits where
-# any script of that name does. That is more than the script a step runs where two share a name, and
-# asks a step that runs the other to say how long it may take: what a name runs is not read here.
+# The names of <scripts>, each a path, what it runs and its parts, that wait, and of the ones that
+# run them, by what they run: what one runs names the other by its file name, which two scripts may share,
+# so a name waits where any script of that name does. That is more than the script a step runs where
+# two share a name, and asks a step that runs the other to say how long it may take: what a name
+# runs is not read here.
 def waiting_names(scripts)
-  named = scripts.map { |path, text| [File.basename(path), text] }
-  waiting = named.select { |_, text| text =~ WAITS }.map(&:first).uniq
+  named = scripts.map { |path, text, parts| [File.basename(path), text, parts] }
+  waiting = named.select { |_, _, parts| waits?(parts) }.map(&:first).uniq
   loop do
-    more = named.select { |name, text| !waiting.include?(name) && waiting.any? { |it| text.include?(it) } }.map(&:first).uniq
+    more = named.select { |name, text, _| !waiting.include?(name) && waiting.any? { |it| text.include?(it) } }.map(&:first).uniq
     break if more.empty?
+
     waiting.concat(more)
   end
   waiting
-end
-
-# Where, of <shell>, each a place and what it runs, <pattern> is found.
-def found(pattern, shell)
-  shell.select { |_, runs| runs =~ pattern }.map(&:first)
-end
-
-# The shell of <scripts> and of each step's run of <workflows>, each with where it is.
-def shell(scripts, workflows)
-  scripts + workflows.flat_map { |it| it[:steps].map { |at, step| [at, code(step["run"])] } }
 end
 
 def unbounded(waiting)
@@ -127,16 +247,82 @@ def condition(text)
   read.start_with?("${{") && read.end_with?("}}") ? read[3...-2] : read
 end
 
-# What the pattern is to find and not to find, and that a wait run through an action is bounded
-# where a job uses it: asked first, so that a check that could find nothing is not taken as passed.
-[["printf '%s\\n' \"$records\" | head -n 20 >&2", true],
- ["git ls-remote o | read first", true],
- ["find \"$repository\" |\n    command head -n 1", true],
- ["find \"$repository\" | \\\n    head -n 1", true],
- ["seq 100000 |& head -n 1", true],
- ["head -n 20 <<< \"$records\" >&2", false],
- ["printf '%s\\n' \"$x\" | while IFS= read -r l; do :; done", false]].each do |text, found|
-  abort "the pattern of a pipe into a reader that stops is wrong of #{text.inspect}" unless (text =~ INTO_A_READER_THAT_STOPS ? true : false) == found
+# What each job of <workflows> is refused for, of the caches it restores and saves, and how many
+# caches are restored and saved as they are to be.
+def lifecycle(workflows)
+  refused = []
+  pairs = 0
+  workflows.each do |it|
+    it[:jobs].each do |job|
+      restored = {}
+      saved = {}
+      job[:steps].each_with_index do |step, at|
+        cache = (step["with"] || {})["cache"]
+        if step["uses"] == RESTORE
+          refused << "#{where(job[:where], at, step)}: restores #{cache} a second time" if restored.key?(cache)
+          refused << "#{where(job[:where], at, step)}: restores #{cache} on a condition: if: #{step['if']}" if step.key?("if")
+          restored[cache] ||= at
+        elsif step["uses"] == SAVE
+          refused << "#{where(job[:where], at, step)}: saves #{cache} a second time" if saved.key?(cache)
+          saved[cache] ||= at
+          unless condition(step["if"]) == ON_A_PASSED_OR_FAILED_JOB
+            refused << "#{where(job[:where], at, step)}: run on another condition than success() || failure(): if: #{step['if']}"
+          end
+        end
+      end
+      (restored.keys - saved.keys).each { |cache| refused << "#{job[:where]}: restores #{cache}, and saves it nowhere after" }
+      saves = saved.values.sort
+      unless saves.empty? || saves == ((job[:steps].size - saves.size)...job[:steps].size).to_a
+        refused << "#{job[:where]}: a step runs after the save of a cache, and what it downloads is not saved"
+      end
+      saved.each do |cache, at|
+        if restored.key?(cache) && restored[cache] < at
+          pairs += 1
+        else
+          refused << "#{job[:where]}: saves #{cache}, which it did not restore before"
+        end
+      end
+    end
+  end
+  [refused, pairs]
+end
+
+# What each rule is to find and not to find, asked first, so that a check that could find nothing
+# is not taken as passed.
+def refuses?(text)
+  parts = read("a.sh", text)
+  !parts.key?(:parts) || !refused_of("a.sh", parts[:parts]).empty?
+end
+{
+  "printf '%s\\n' \"$records\" | head -n 20 >&2" => true,
+  "find \"$repository\" | /usr/bin/head -n 1" => true,
+  "find . | LC_ALL=C command head -n 1" => true,
+  "git ls-remote o | read first" => true,
+  "seq 100000 |& head -n 1" => true,
+  "find . | grep -q x" => true,
+  "find . | sed 5q" => true,
+  "find . | sed '/x/q'" => true,
+  "find . | awk 'NR == 1 { print; exit }'" => true,
+  "find . | xargs echo" => true,
+  "find . | while read -r f; do\n  break\ndone" => true,
+  "head -n 20 <<< \"$records\" >&2" => false,
+  "find . | LC_ALL=C sort" => false,
+  "find . | sed -n 's/q/x/p'" => false,
+  "find . | grep -v x" => false,
+  "printf '%s\\n' \"$x\" | while IFS= read -r l; do :; done" => false,
+  "x=\"$(jq -r '.a | .b' f)\"" => false,
+  "case \"$x\" in\n  a|b) echo ;;\nesac" => false,
+  "for i in $(seq 1 30); do\n  [ -s port ] && break\n  sleep 1\ndone" => true,
+  "for i in {1..30}; do sleep 1; done" => true,
+  "for ((i = 0; i < 30; i++)); do\n  [ -s port ] && break\n  sleep 1\ndone" => true,
+  "tries=0\nwhile [ ! -s port ] && [ \"$tries\" -lt 30 ]; do\n  sleep 1\n  tries=$((tries + 1))\ndone" => true,
+  "for i in 1 2 3 4 5; do\n  curl -sf x && break\n  sleep 2\ndone" => true,
+  "n=30\nuntil [ -s port ]; do\n  n=$((n - 1))\n  [ \"$n\" -eq 0 ] && exit 1\n  sleep 1\ndone" => true,
+  "while [ ! -s port ]; do\n  :\ndone\nsleep 5" => true,
+  "while [ ! -s port ] && kill -0 \"$pid\" 2>/dev/null; do\n  sleep 0.02\ndone" => false,
+  "while true; do\n  case \"$(state)\" in\n    DONE) exit 0 ;;\n  esac\n  sleep 10\ndone" => false
+}.each do |text, refused|
+  abort "what is refused of the shell is wrong of #{text.inspect}" unless refuses?(text) == refused
 end
 by_script = workflow(".github/actions/verify-cache/action.yml", <<~YAML)
   runs:
@@ -158,15 +344,18 @@ YAML
 uses = workflow(".github/workflows/a.yml", <<~YAML)
   jobs:
     step:
+      runs-on: ubuntu-latest
       steps:
         - uses: ./.github/actions/verify-cache
           timeout-minutes: 3
     job:
+      runs-on: ubuntu-latest
       timeout-minutes: 10
       steps:
         - uses: ./.github/actions/verify-cache
         - run: until [ -s port ]; do sleep 1; done
     neither:
+      runs-on: ubuntu-latest
       steps:
         - uses: ./.github/actions/verify-cache
         - uses: ./.github/actions/maven/listen
@@ -177,7 +366,10 @@ uses = workflow(".github/workflows/a.yml", <<~YAML)
               sleep 1
             done
         - run: echo none
+        - shell: pwsh
+          run: Start-Sleep 1; while ($true) { sleep 1 }
     twice:
+      runs-on: ubuntu-latest
       steps:
         - uses: ./.github/actions/verify-cache
         - uses: ./.github/actions/verify-cache
@@ -193,7 +385,8 @@ unless unbounded(steps_that_wait(["verify.sh"], [by_script, inline, uses])) ==
 end
 # Two scripts of one name are both read, in either order, and one that runs one that waits waits.
 named = [["bin/verify.sh", "while [ ! -s port ]; do sleep 1; done"], ["packaging/verify.sh", "echo done"],
-         ["bin/release.sh", "\"$here/verify.sh\""]]
+         ["bin/release.sh", "\"$here/verify.sh\""], ["bin/notes.sh", "# not verify.sh\necho done"]]
+        .map { |path, text| read(path, text).values_at(:where, :code, :parts) }
 unless [named, named.reverse].map { |it| waiting_names(it).sort } == [%w[release.sh verify.sh]] * 2
   abort "a script of a name that another shares is not read for whether it waits"
 end
@@ -202,6 +395,7 @@ end
 named = workflow(".github/workflows/a.yml", <<~YAML)
   jobs:
     j:
+      runs-on: ubuntu-latest
       steps:
         - name: Say why find | head is not written here
           run: ./bin/verify.sh
@@ -216,65 +410,77 @@ named = workflow(".github/workflows/a.yml", <<~YAML)
         - name: Inspect
           run: head -n 1 input.txt
 YAML
-unless found(INTO_A_READER_THAT_STOPS, shell([], [named])) ==
-       [".github/workflows/a.yml j steps[1]: List", ".github/workflows/a.yml j steps[2]: List"]
+found = runs([named]).select { |it| it[:refused] || !refused_of(it[:where], it[:parts]).empty? }.map { |it| it[:where] }
+unless found == [".github/workflows/a.yml j steps[1]: List", ".github/workflows/a.yml j steps[2]: List"]
   abort "a step is not read apart from another of its name"
 end
 unless condition("${{ Success() || failure() }}") == ON_A_PASSED_OR_FAILED_JOB && condition("failure()") != ON_A_PASSED_OR_FAILED_JOB
   abort "a save's condition is not read as GitHub reads its words"
+end
+# A restore on a condition, and a step after the save, are refused; a job restored and saved around
+# all it runs is not.
+cached = workflow(".github/workflows/a.yml", <<~YAML)
+  jobs:
+    whole:
+      steps:
+        - uses: #{RESTORE}
+          with: { cache: whole }
+        - run: mvn verify
+        - if: success() || failure()
+          uses: #{SAVE}
+          with: { cache: whole }
+    conditioned:
+      steps:
+        - if: false
+          uses: #{RESTORE}
+          with: { cache: conditioned }
+        - run: mvn verify
+        - if: success() || failure()
+          uses: #{SAVE}
+          with: { cache: conditioned }
+    early:
+      steps:
+        - uses: #{RESTORE}
+          with: { cache: early }
+        - if: success() || failure()
+          uses: #{SAVE}
+          with: { cache: early }
+        - run: mvn verify
+YAML
+unless lifecycle([cached]) == [[".github/workflows/a.yml conditioned steps[0]: #{RESTORE}: restores conditioned on a condition: if: false",
+                                ".github/workflows/a.yml early: a step runs after the save of a cache, and what it downloads is not saved"], 3]
+  abort "a cache's restore and save are not read as a job runs them"
 end
 
 Dir.chdir(File.expand_path("..", __dir__))
 files = IO.popen(["git", "ls-files", "*.sh", ".github/workflows/*.yml", ".github/workflows/*.yaml",
                   ".github/actions/*/action.yml", ".github/actions/*/action.yaml"], &:read).split("\n")
 abort "git ls-files failed" unless $?.success?
-scripts = files.select { |file| file.end_with?(".sh") }.map { |file| [file, code(File.read(file))] }
+scripts = files.select { |file| file.end_with?(".sh") }.map { |file| [file, File.read(file)] }
 workflows = files.reject { |file| file.end_with?(".sh") }.map { |file| workflow(file, File.read(file)) }
 
 refused = []
-found(INTO_A_READER_THAT_STOPS, shell(scripts, workflows)).each do |at|
-  refused << "#{at}: a pipe into a reader that may stop before what writes it has written all"
+read_scripts = scripts.map { |file, text| read(file, text) }
+(read_scripts + runs(workflows)).each do |it|
+  if it[:refused]
+    refused << "#{it[:where]}: #{it[:refused]}"
+  else
+    refused.concat(refused_of(it[:where], it[:parts]))
+  end
 end
-found(COUNTED_WAIT, shell(scripts, workflows)).each { |at| refused << "#{at}: a wait that gives up after a count of tries" }
 
-waits = steps_that_wait(waiting_names(scripts), workflows)
-abort "no step of a job waits: what is asked of the steps asks nothing" if waits.empty?
-unbounded(waits).each do |step|
+waiting = steps_that_wait(waiting_names(read_scripts.select { |it| it[:parts] }.map { |it| it.values_at(:where, :code, :parts) }), workflows)
+abort "no step of a job waits: what is asked of the steps asks nothing" if waiting.empty?
+unbounded(waiting).each do |step|
   refused << "#{step}: runs a wait, and neither it nor its job says timeout-minutes"
 end
 
-pairs = 0
-workflows.each do |it|
-  it[:jobs].each do |job|
-    restored = {}
-    saved = {}
-    job[:steps].each_with_index do |step, at|
-      cache = (step["with"] || {})["cache"]
-      if step["uses"] == RESTORE
-        refused << "#{where(job[:where], at, step)}: restores #{cache} a second time" if restored.key?(cache)
-        restored[cache] ||= at
-      elsif step["uses"] == SAVE
-        refused << "#{where(job[:where], at, step)}: saves #{cache} a second time" if saved.key?(cache)
-        saved[cache] ||= at
-        unless condition(step["if"]) == ON_A_PASSED_OR_FAILED_JOB
-          refused << "#{where(job[:where], at, step)}: run on another condition than success() || failure(): if: #{step['if']}"
-        end
-      end
-    end
-    (restored.keys - saved.keys).each { |cache| refused << "#{job[:where]}: restores #{cache}, and saves it nowhere after" }
-    saved.each do |cache, at|
-      if restored.key?(cache) && restored[cache] < at
-        pairs += 1
-      else
-        refused << "#{job[:where]}: saves #{cache}, which it did not restore before"
-      end
-    end
-  end
-end
+cache_refused, pairs = lifecycle(workflows)
+refused.concat(cache_refused)
 abort "no cache restored and saved: what is asked of the saves asks nothing" if pairs.zero?
 
 unless refused.empty?
   warn refused
   abort "refused: see above"
 end
-puts "No script races what it reads or waits for, and every Maven cache saved is one its job restored."
+puts "No script races what it reads or waits for, and every Maven cache saved is one its job restored around all it runs."
