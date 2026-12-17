@@ -8,7 +8,7 @@ plugins {
     kotlin("plugin.spring") version "2.2.21"
     // Declared for `bootRun`. bootJar is turned off below, so the build's artifact stays a plain jar
     // like the Maven examples'.
-    id("org.springframework.boot") version "4.0.7"
+    id("org.springframework.boot") version "4.1.1"
     // Compiles src/main/souther into the main source set: the generated classes reach the Kotlin
     // compilation, the test compile class path and the jar, and the runtime they call is added at
     // the version that compiled them.
