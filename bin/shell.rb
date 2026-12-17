@@ -38,6 +38,28 @@ module Shell
       operator == "|" || operator == "|&"
     end
 
+    # The loop it opens, by the reserved word it starts with, `while`, `until`, `for` or `select`, or "".
+    def loop_kind
+      first = own[FIRST_WORD, 0].to_s
+      LOOPS.include?(first) ? first : ""
+    end
+
+    # The name of the command it runs: its first word after the reserved words and assignments before
+    # it, and after `command`, `exec` or `env`, which run what follows; of a path, its last name; ""
+    # where it runs none. A part that is a reserved word with no command after it, `for`, `done`,
+    # `fi`, is named by that word.
+    def command
+      rest = own
+      loop do
+        stripped = rest.sub(RESERVED, "").sub(ASSIGNMENT, "").sub(RUNS_THE_NEXT, "")
+        break if stripped == rest
+
+        rest = stripped
+      end
+      word = rest[FIRST_WORD, 0].to_s.delete("'\"")
+      word.empty? ? "" : File.basename(word)
+    end
+
     # This part and every part of what it substitutes or runs in a subshell.
     def and_what_it_holds
       [self] + groups.flat_map { |group| group.parts.flat_map(&:and_what_it_holds) }
@@ -48,8 +70,16 @@ module Shell
   Group = Struct.new(:substitution, :parts)
 
   # A command: where it is, `<file>:<line>`, the code the shell runs, its lines one after another and
-  # no comment, and its parts in order.
-  Command = Struct.new(:where, :code, :parts)
+  # no comment, its parts in order, and the function it is in, or "".
+  Command = Struct.new(:where, :code, :parts, :function)
+
+  # A reserved word before a command's name, which runs the command after it.
+  RESERVED = /\A(?:!|\{|if|elif|while|until|do|then|else|time)(?:\s+|\z)/
+  LOOPS = %w[while until for select].freeze
+  ASSIGNMENT = /\A[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=(?:'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"])*(?:\s+|\z)/
+  # A command that runs the one after it.
+  RUNS_THE_NEXT = /\A(?:command|exec|env)(?:\s+-\S+)*(?:\s+|\z)/
+  FIRST_WORD = /\A(?:'[^']*'|"[^"]*"|\S+)/
 
   OPENS = /\A([A-Za-z_][A-Za-z0-9_]*)\(\) \{\s*\z/
   # A here document's word, after its `<<`, quoted or not.
@@ -68,6 +98,7 @@ module Shell
     lines.pop if lines.last == ""
     commands = []
     code = +""
+    function = ""
     pattern = false
     from = 0
     at = 0
@@ -75,7 +106,12 @@ module Shell
       line = lines[at]
       if code.empty?
         from = at
-        if line.strip.empty? || line.strip.start_with?("#") || line.match?(OPENS) || line.start_with?("}")
+        if line.strip.empty? || line.strip.start_with?("#")
+          at += 1
+          next
+        end
+        if line.match?(OPENS) || line.start_with?("}")
+          function = line[OPENS, 1].to_s
           at += 1
           next
         end
@@ -106,7 +142,7 @@ module Shell
       end
       next if reading[:open]
 
-      commands << Command.new("#{name}:#{from + 1}", reading[:code], reading[:parts])
+      commands << Command.new("#{name}:#{from + 1}", reading[:code], reading[:parts], function)
       pattern = reading[:pattern]
       code = +""
     end

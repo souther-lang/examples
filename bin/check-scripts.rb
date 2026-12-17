@@ -14,8 +14,9 @@
 # write. That writer is killed by SIGPIPE, and under pipefail the pipeline fails with it: a race on
 # how much is written, which the save of a Maven cache lost to a cold cache's list. So a pipe, `|` or
 # `|&`, feeds only a command that reads its input to the end, by its name: READS_WHOLE, `grep` asked
-# for no more than whether or so many, a `sed` that does not quit, an `awk` that does not exit, a
-# `curl` that reads its options from it, and a `while` loop that does not leave before its input does. What such a reader would read is otherwise
+# for no more than whether or so many, a `sed` that does not quit, an `awk` that does not exit before
+# its `END`, a `curl` that reads its options from it, a `while` loop that does not leave before its
+# input does, and a function whose body reads it with one of those. What such a reader would read is otherwise
 # given it whole, or what it answers is asked of the shell: [[ ]], ${text%%$'\n'*}.
 #
 # A wait is two questions with two owners. Whether what it waits for is ready, or has stopped, is
@@ -53,60 +54,62 @@ GREP_STOPS = /\s-(?:-(?:quiet|silent|max-count|files-with)|[A-Za-z]*[qmlL])/
 # A sed script with a command that quits: `q` or `Q` where a command starts and ends.
 SED_QUITS = /(?:\A|[;{'"\s\d\/])[qQ](?=\s*(?:[;}'"\d]|\z))/
 AWK_EXITS = /\bexit\b/
+# An awk program's `END` action, which runs once all its input is read; an exit there leaves nothing unread.
+AWK_AT_THE_END = /\bEND\s*\{[^{}]*\}/
 # A curl told to read its options from its input, which it reads to the end where it reads its
 # options, before it sends anything.
 CURL_CONFIGURED = /\s(?:-K|--config)\s+-(?:\s|\z)/
 # What counts: arithmetic, a comparison of numbers, the shell's count of seconds, a sequence.
 COUNTS = /\$\(\(|\(\(|\blet\s|\bexpr\s|\bSECONDS\b|\s-(?:lt|le|gt|ge|eq|ne)\s|\bseq\b/
-LOOPS = %w[while until for select].freeze
 LEAVES = %w[break exit return].freeze
 
-# The name of the command <part> runs: its first word after the reserved words and assignments
-# before it, and after `command`, `exec` or `env`, which run what follows; of a path, its last name.
-def command_of(part)
-  own = part.own
-  loop do
-    stripped = own.sub(/\A(?:!|\{|do|then|else|elif|time)(?:\s+|\z)/, "")
-                  .sub(/\A[A-Za-z_][A-Za-z0-9_]*(?:\[[^\]]*\])?\+?=(?:'[^']*'|"(?:[^"\\]|\\.)*"|[^\s'"])*(?:\s+|\z)/, "")
-                  .sub(/\A(?:command|exec|env)(?:\s+-\S+)*(?:\s+|\z)/, "")
-    break if stripped == own
+# Whether <part> reads what a pipe gives it to the end; a `while` is asked of its body at its end,
+# and a function of <functions> of the first part of each body of its name, but one of <asked>,
+# which a function that calls itself would ask again.
+def reads_whole?(part, functions, asked = [])
+  return true if part.loop_kind == "while"
 
-    own = stripped
-  end
-  word = own[/\A(?:'([^']*)'|"([^"]*)"|(\S+))/, 0].to_s.delete("'\"")
-  word.empty? ? "" : File.basename(word)
-end
-
-# Whether <part> reads what a pipe gives it to the end; a `while` is asked of its body at its end.
-def reads_whole?(part)
-  command = command_of(part)
-  return true if READS_WHOLE.include?(command) || command == "while"
+  command = part.command
+  return true if READS_WHOLE.include?(command)
   return part.own !~ GREP_STOPS if command == "grep"
   return part.own !~ SED_QUITS if command == "sed"
-  return part.own !~ AWK_EXITS if command == "awk"
+  return part.own.gsub(AWK_AT_THE_END, "") !~ AWK_EXITS if command == "awk"
   return part.own =~ CURL_CONFIGURED ? true : false if command == "curl"
+  return false if !functions.key?(command) || asked.include?(command)
 
-  false
+  asked << command
+  functions[command].all? { |first| reads_whole?(first, functions, asked) }
+end
+
+# Of each function <read> defines, by its name, the first part of each body of that name.
+def functions_of(read)
+  functions = Hash.new { |hash, name| hash[name] = [] }
+  read.each do |it|
+    (it[:commands] || []).reject { |command| command.function.empty? || command.parts.empty? }
+                         .uniq(&:function).each { |command| functions[command.function] << command.parts.first }
+  end
+  functions
 end
 
 # What <parts>, a list of the shell in the order the shell reads it, of <where>, is refused for, of
-# pipes and of sleeps, each with where it is; and the groups of each part read the same, apart.
-def refused_of(where, parts)
+# pipes and of sleeps, each with where it is, where <functions> are the functions the scripts
+# define; and the groups of each part read the same, apart.
+def refused_of(where, parts, functions = {})
   refused = []
   frames = []
   parts.each_with_index do |part, at|
-    command = command_of(part)
+    command = part.command
     fed = at.positive? && parts[at - 1].pipes?
-    if fed && !reads_whole?(part)
+    if fed && !reads_whole?(part, functions)
       refused << "#{where}: a pipe into #{part.own.lines.first.strip}, which is not known to read all it is given"
     end
     frames.each { |frame| frame[:parts] << part }
-    if LOOPS.include?(command)
-      frames << { kind: command, parts: [part], fed: fed, sleeps: 0 }
+    if !part.loop_kind.empty?
+      frames << { kind: part.loop_kind, parts: [part], fed: fed, sleeps: 0 }
     elsif command == "done" && !frames.empty?
       frame = frames.pop
       body = frame[:parts]
-      if frame[:fed] && body.any? { |it| LEAVES.include?(command_of(it)) }
+      if frame[:fed] && body.any? { |it| LEAVES.include?(it.command) }
         refused << "#{where}: a pipe into a while loop that may leave before its input does"
       end
       if frame[:sleeps].positive? && !%w[while until].include?(frame[:kind])
@@ -121,7 +124,7 @@ def refused_of(where, parts)
         frames.last[:sleeps] += 1
       end
     end
-    part.groups.each { |group| refused.concat(refused_of(where, group.parts)) }
+    part.groups.each { |group| refused.concat(refused_of(where, group.parts, functions)) }
   end
   refused << "#{where}: a loop this does not see the end of" unless frames.empty?
   refused
@@ -130,7 +133,7 @@ end
 # Whether <parts>, or what they hold, wait: a sleep, or a question whether a process still runs.
 def waits?(parts)
   parts.flat_map(&:and_what_it_holds).any? do |part|
-    command = command_of(part)
+    command = part.command
     command == "sleep" || (command == "kill" && part.own =~ /\s-0(?:\s|\z)/)
   end
 end
@@ -203,7 +206,7 @@ end
 # its parts; or why it is refused.
 def read(where, text)
   commands = Shell.commands(where, text)
-  { where: where, code: commands.map(&:code).join("\n"), parts: commands.flat_map(&:parts) }
+  { where: where, commands: commands, code: commands.map(&:code).join("\n"), parts: commands.flat_map(&:parts) }
 rescue Shell::Refused => e
   { where: where, refused: e.message }
 end
@@ -326,6 +329,7 @@ end
   "find . | LC_ALL=C sort" => false,
   "find . | sed -n 's/q/x/p'" => false,
   "find . | grep -v x" => false,
+  "printf '%s\\n' \"$s\" | awk 'NF != 2 { bad = 1 } END { exit bad }'" => false,
   "printf '%s\\n' \"$x\" | while IFS= read -r l; do :; done" => false,
   "x=\"$(jq -r '.a | .b' f)\"" => false,
   "case \"$x\" in\n  a|b) echo ;;\nesac" => false,
@@ -340,6 +344,13 @@ end
   "while true; do\n  case \"$(state)\" in\n    DONE) exit 0 ;;\n  esac\n  sleep 10\ndone" => false
 }.each do |text, refused|
   abort "what is refused of the shell is wrong of #{text.inspect}" unless refuses?(text) == refused
+end
+# A function the scripts define is read through: its input is the input of the first part of its
+# body, so it reads to the end where that does, and where every function of its name does.
+piped = read("a.sh", "whole() {\n    grep -E 'v[0-9]+' || true\n}\nfirst() {\n    head -n 1\n}\nfind . | whole\nfind . | first\n")
+unless refused_of("a.sh", piped[:parts], functions_of([piped])) ==
+       ["a.sh: a pipe into first, which is not known to read all it is given"]
+  abort "a pipe into a function is not asked of what its body reads with"
 end
 by_script = workflow(".github/actions/verify-cache/action.yml", <<~YAML)
   runs:
@@ -508,11 +519,12 @@ workflows = files.reject { |file| file.end_with?(".sh") }.map { |file| workflow(
 
 refused = []
 read_scripts = scripts.map { |file, text| read(file, text) }
+functions = functions_of(read_scripts)
 (read_scripts + runs(workflows)).each do |it|
   if it[:refused]
     refused << "#{it[:where]}: #{it[:refused]}"
   else
-    refused.concat(refused_of(it[:where], it[:parts]))
+    refused.concat(refused_of(it[:where], it[:parts], functions))
   end
 end
 
