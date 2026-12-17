@@ -12,25 +12,30 @@
 # `sed` that quits, after a pipe, a line break or `command`: the forms a script here writes them in,
 # read by a pattern, and not every way the shell could be told to run one.
 #
-# A wait on a process a script started is two questions with two owners. Whether what it waits for
-# is ready, or has stopped, is the script's, and it asks for as long as that is running: a count of
-# tries gives up after so many seconds, and how many a machine takes to start a process is not this
-# repository's to say. How long it may take is the workflow's, as a timeout-minutes, which GitHub
-# reads of a job and of a job's step and of nothing in a composite action. So a step of a job that
-# runs such a wait, through a script or a composite action that runs one, says it, or its job does.
+# A wait is two questions with two owners. Whether what it waits for is ready, or has stopped, is
+# the shell's that waits, and it asks for as long as that is running: a count of tries gives up
+# after so many seconds, and how many a machine takes to start a process is not this repository's to
+# say. How long it may take is the workflow's, as a timeout-minutes, which GitHub reads of a job and
+# of a job's step and of nothing in a composite action. A wait is a loop that sleeps until something
+# is so, and a question whether a process still runs. So a step of a job that runs one, written in
+# its own run, in a script it runs or in a composite action it uses, says how long it may take, or
+# its job does.
 #
 # maven-repository-save reads what the restore of the job's cache recorded under the cache's name,
-# and where there is no record it saves nothing, as for a job that failed before its restore. So the
-# save names a cache its job restored before, or it never saves; and it is run on a failed job too,
-# with a condition that asks failure(), always() or !cancelled(), since keeping what a failed job
-# downloaded is what it is for.
+# and where there is no record it saves nothing, as for a job that failed before its restore. So in
+# each job a cache is restored once and saved once, after: a save named otherwise, or a restore with
+# no save, never saves. The save runs where the job passed and where it failed, and not where it was
+# cancelled, as its description says, with `success() || failure()`. That is the one condition
+# taken: whether another holds the same is a question of how GitHub evaluates it, which reading its
+# text cannot answer.
 #
 # CI runs this as `ruby bin/check-scripts.rb`; Ruby reads the workflows as the YAML they are.
 require "yaml"
 
 INTO_A_READER_THAT_STOPS = /(?<![|])\|(?![|])(?:\s|\\\n)*(?:command\s+)?(?:head\b|read\b|grep\b[^|\n]*\s-(?:-quiet|-silent|-max-count|-files-with|[A-Za-z]*[qlmL])|sed\b[^|\n]*[;{'0-9]\s*q\s*[;}'])/
 COUNTED_WAIT = /\bfor\s+\w+\s+in\s+(?:\$\(seq\b[^)]*\)|\{\d+\.\.\d+\})\s*;?\s*do\b(?:(?!\bdone\b).)*\bsleep\b/m
-WAITS_ON_A_PROCESS = /\bkill\s+-0\b/
+WAITS = /\bkill\s+-0\b|\b(?:while|until)\b(?:(?!\bdone\b).)*\bsleep\b/m
+ON_A_PASSED_OR_FAILED_JOB = "success()||failure()"
 RESTORE = "./.github/actions/maven-repository-restore"
 SAVE = "./.github/actions/maven-repository-save"
 
@@ -52,26 +57,39 @@ def where(job, step)
   "#{job[:where]}: #{step['name'] || step['uses'] || code(step['run']).strip.lines.first.to_s.strip}"
 end
 
-# Whether <step> runs a wait: what it runs names one of <scripts>, or it uses one of <actions>.
+# Whether <step> runs a wait: its own run waits, what it runs names one of <scripts>, or it uses one
+# of <actions>.
 def waits(step, scripts, actions)
   runs = code(step["run"])
-  scripts.any? { |script| runs.include?(script) } || actions.include?(step["uses"])
+  runs =~ WAITS || scripts.any? { |script| runs.include?(script) } || actions.include?(step["uses"])
 end
 
-# The steps of a job, of <workflows>, that run a wait on a process, and neither say how long they may
-# take nor are in a job that does; a composite action runs one where a step of it does.
-def unbounded(waiting, workflows)
+# The steps of a job, of <workflows>, that run a wait, each with whether it or its job says how long
+# it may take; a composite action runs one where a step of it does.
+def steps_that_wait(scripts, workflows)
   actions = []
   loop do
-    more = workflows.select { |it| it[:action] && !actions.include?(it[:action]) && it[:steps].any? { |step| waits(step, waiting, actions) } }
+    more = workflows.select { |it| it[:action] && !actions.include?(it[:action]) && it[:steps].any? { |step| waits(step, scripts, actions) } }
     break if more.empty?
     actions.concat(more.map { |it| it[:action] })
   end
   workflows.flat_map do |it|
-    it[:jobs].reject { |job| job[:yaml].key?("timeout-minutes") }.flat_map do |job|
-      job[:steps].select { |step| waits(step, waiting, actions) && !step.key?("timeout-minutes") }.map { |step| where(job, step) }
+    it[:jobs].flat_map do |job|
+      job[:steps].select { |step| waits(step, scripts, actions) }
+                 .map { |step| [where(job, step), job[:yaml].key?("timeout-minutes") || step.key?("timeout-minutes")] }
     end
-  end
+  end.to_h
+end
+
+def unbounded(waiting)
+  waiting.reject { |_, bounded| bounded }.keys
+end
+
+# <condition> as GitHub reads its words: with no space, whose names are of any case, and the same in
+# ${{ }} as bare.
+def condition(text)
+  read = text.to_s.gsub(/\s/, "").downcase
+  read.start_with?("${{") && read.end_with?("}}") ? read[3...-2] : read
 end
 
 # What the pattern is to find and not to find, and that a wait run through an action is bounded
@@ -84,12 +102,22 @@ end
  ["printf '%s\\n' \"$x\" | while IFS= read -r l; do :; done", false]].each do |text, found|
   abort "the pattern of a pipe into a reader that stops is wrong of #{text.inspect}" unless (text =~ INTO_A_READER_THAT_STOPS ? true : false) == found
 end
-action = workflow(".github/actions/verify-cache/action.yml", <<~YAML)
+by_script = workflow(".github/actions/verify-cache/action.yml", <<~YAML)
   runs:
     using: composite
     steps:
       - shell: bash
         run: ${{ github.action_path }}/verify.sh
+YAML
+inline = workflow(".github/actions/maven/listen/action.yml", <<~YAML)
+  runs:
+    using: composite
+    steps:
+      - shell: bash
+        run: |
+          while kill -0 "$pid" 2>/dev/null; do
+            sleep 1
+          done
 YAML
 uses = workflow(".github/workflows/a.yml", <<~YAML)
   jobs:
@@ -101,13 +129,28 @@ uses = workflow(".github/workflows/a.yml", <<~YAML)
       timeout-minutes: 10
       steps:
         - uses: ./.github/actions/verify-cache
+        - run: until [ -s port ]; do sleep 1; done
     neither:
       steps:
-        - name: Say why find | head is not written here
-          uses: ./.github/actions/verify-cache
+        - uses: ./.github/actions/verify-cache
+        - uses: ./.github/actions/maven/listen
+        - run: ./verify.sh
+        - name: Wait for the server
+          run: |
+            while kill -0 "$pid" 2>/dev/null; do
+              sleep 1
+            done
+        - run: echo none
 YAML
-unless unbounded(["verify.sh"], [action, uses]) == [".github/workflows/a.yml neither: Say why find | head is not written here"]
-  abort "a wait run through a composite action is not bounded where the job uses it"
+unless unbounded(steps_that_wait(["verify.sh"], [by_script, inline, uses])) ==
+       [".github/workflows/a.yml neither: ./.github/actions/verify-cache",
+        ".github/workflows/a.yml neither: ./.github/actions/maven/listen",
+        ".github/workflows/a.yml neither: ./verify.sh",
+        ".github/workflows/a.yml neither: Wait for the server"]
+  abort "a wait is not bounded where a job runs it, wherever it is written"
+end
+unless condition("${{ Success() || failure() }}") == ON_A_PASSED_OR_FAILED_JOB && condition("failure()") != ON_A_PASSED_OR_FAILED_JOB
+  abort "a save's condition is not read as GitHub reads its words"
 end
 
 Dir.chdir(File.expand_path("..", __dir__))
@@ -126,39 +169,49 @@ shell.each do |at, runs|
   refused << "#{at}: a wait that gives up after a count of tries" if runs =~ COUNTED_WAIT
 end
 
-# The scripts that wait on a process, and the ones that run them, by file name.
+# The scripts that wait, and the ones that run them, by file name.
 runs = scripts.map { |script| [File.basename(script), code(File.read(script))] }.to_h
-waiting = runs.select { |_, text| text =~ WAITS_ON_A_PROCESS }.keys
+waiting = runs.select { |_, text| text =~ WAITS }.keys
 loop do
   more = runs.select { |script, text| !waiting.include?(script) && waiting.any? { |it| text.include?(it) } }.keys
   break if more.empty?
   waiting.concat(more)
 end
-abort "no script waits on a process: what is asked of the steps asks nothing" if waiting.empty?
-unbounded(waiting, workflows).each do |step|
-  refused << "#{step}: runs a wait on a process, and neither it nor its job says timeout-minutes"
+waits = steps_that_wait(waiting, workflows)
+abort "no step of a job waits: what is asked of the steps asks nothing" if waits.empty?
+unbounded(waits).each do |step|
+  refused << "#{step}: runs a wait, and neither it nor its job says timeout-minutes"
 end
 
-saves = 0
+pairs = 0
 workflows.each do |it|
   it[:jobs].each do |job|
-    restored = []
-    job[:steps].each do |step|
+    restored = {}
+    saved = {}
+    job[:steps].each_with_index do |step, at|
+      cache = (step["with"] || {})["cache"]
       if step["uses"] == RESTORE
-        restored << (step["with"] || {})["cache"]
+        refused << "#{where(job, step)}: restores #{cache} a second time" if restored.key?(cache)
+        restored[cache] ||= at
       elsif step["uses"] == SAVE
-        saves += 1
-        cache = (step["with"] || {})["cache"]
-        refused << "#{where(job, step)}: saves #{cache}, which the job did not restore before" unless restored.include?(cache)
-        asked = step["if"].to_s.downcase.gsub(/\s/, "")
-        unless ["failure()", "always()", "!cancelled()"].any? { |status| asked.include?(status) }
-          refused << "#{where(job, step)}: not run on a failed job: if: #{step['if']}"
+        refused << "#{where(job, step)}: saves #{cache} a second time" if saved.key?(cache)
+        saved[cache] ||= at
+        unless condition(step["if"]) == ON_A_PASSED_OR_FAILED_JOB
+          refused << "#{where(job, step)}: run on another condition than success() || failure(): if: #{step['if']}"
         end
+      end
+    end
+    (restored.keys - saved.keys).each { |cache| refused << "#{job[:where]}: restores #{cache}, and saves it nowhere after" }
+    saved.each do |cache, at|
+      if restored.key?(cache) && restored[cache] < at
+        pairs += 1
+      else
+        refused << "#{job[:where]}: saves #{cache}, which it did not restore before"
       end
     end
   end
 end
-abort "no save of a Maven cache found: what is asked of the saves asks nothing" if saves.zero?
+abort "no cache restored and saved: what is asked of the saves asks nothing" if pairs.zero?
 
 unless refused.empty?
   warn refused
