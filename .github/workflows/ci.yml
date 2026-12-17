@@ -50,15 +50,15 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      # The Maven the runner has, which has to be 3.9 or later for MAVEN_ARGS above to be read.
-      - name: Maven version
-        run: mvn --version
-
       # Each job keeps a cache of its own of what Maven downloaded, since the jobs resolve
       # different things, and saves it again whenever it downloaded more.
       - uses: ./.github/actions/maven-repository-restore
         with:
           cache: build
+
+      # The Maven the runner has, which has to be 3.9 or later for MAVEN_ARGS above to be read.
+      - name: Maven version
+        run: mvn --version
 
       # What decides whether a job's Maven repository is saved and what of it, held to the Maven here:
       # what it leaves when a resolution fails or is killed, and that what the next job starts from
