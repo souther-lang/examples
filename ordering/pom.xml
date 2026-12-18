@@ -26,22 +26,10 @@
         this one is not `provided` — it runs.
     </description>
 
-    <!-- この例は「実行する」ので、Spring Boot 4 系（Spring 7）を実バージョンで解決する。
-         初回ビルドは Boot のスターターを取りに行くため、他の例と違いネットワークが要る
-         （2 回目以降は ~/.m2 に載るので -o でも回る）。Spring のバージョンは
-         spring-boot-dependencies の BOM に一任する。core/beans/web/webmvc など全モジュールが
-         この BOM 一枚で 7.0.8 に揃うので、モジュール間でパッチが混在しない。 -->
-    <dependencyManagement>
-        <dependencies>
-            <dependency>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-dependencies</artifactId>
-                <version>4.1.0</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
+    <!-- この例は「実行する」ので、Spring Boot のスターターを実際に解決する。初回ビルドは
+         スターターを取りに行くため、他の例と違いネットワークが要る（2 回目以降は ~/.m2 に
+         載るので -o でも回る）。Spring と Boot の版はルートの pom が spring-boot-dependencies で
+         決めるので、ここには書かない。 -->
 
     <dependencies>
         <!-- Souther 生成物のランタイム（decoder/encoder。jOOQ Record 源は raoh-jooq） -->

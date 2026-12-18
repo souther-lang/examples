@@ -21,17 +21,6 @@
         `jsonDecoder()` — which is also what lets a date arrive as JSON text.
     </description>
 
-    <dependencyManagement>
-        <dependencies>
-            <dependency>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-dependencies</artifactId>
-                <version>4.1.0</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
 
     <dependencies>
         <!-- Souther 生成物のランタイムと、その decoder/encoder が呼ぶ Raoh -->

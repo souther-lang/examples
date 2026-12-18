@@ -36,22 +36,25 @@ The whole Maven wiring is this, set once for all modules in the root `pom.xml`:
 <plugin>
   <groupId>org.souther-lang</groupId>
   <artifactId>souther-maven-plugin</artifactId>
-  <version>0.1.0</version>
-  <configuration>
-    <southerVersion>0.5.0</southerVersion>
-  </configuration>
+  <version>0.2.0</version>
   <executions>
     <execution><goals><goal>compile</goal></goals></execution>
   </executions>
 </plugin>
 ```
 
-The compiler is not on the plugin's class path. `<southerVersion>` names
-`org.souther-lang:souther-build-driver`, which the plugin resolves from the repositories the project
-already uses and runs behind `souther-build-api` in a class loader of its own — so the plugin and the
-Souther it runs are released on their own terms. A project naming no version gets the Souther the
-plugin release was verified against. The plugin also checks that the pom declares `souther-runtime`
-at the same version rather than adding it, because what a plugin adds is not in the pom you publish.
+and each module declares the runtime the generated code calls:
+
+```xml
+<dependency><groupId>org.souther-lang</groupId><artifactId>souther-runtime</artifactId><version>0.5.0</version></dependency>
+```
+
+The compiler is not on the plugin's class path. The version of that `souther-runtime` is the Souther
+the model is compiled with: the plugin resolves `org.souther-lang:souther-build-driver` at it from
+the repositories the project already uses and runs it behind `souther-build-api` in a class loader
+of its own, so the plugin and the Souther it runs are released on their own terms. The plugin reads
+the runtime rather than adding it, because what a plugin adds is not in the pom you publish, and a
+pom that declares none is stopped there.
 
 Gradle is `id("org.souther-lang.souther")`, and there the runtime is added rather than checked;
 `issuetracker/build.gradle.kts` is the whole of it.
@@ -335,7 +338,7 @@ The whole of it is the plugin and the version it compiles with:
 ```kotlin
 plugins {
     kotlin("jvm") version "2.2.21"
-    id("org.souther-lang.souther") version "0.1.0"
+    id("org.souther-lang.souther") version "0.2.0"
 }
 
 souther {
