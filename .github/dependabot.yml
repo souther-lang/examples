@@ -2,18 +2,14 @@ version: 2
 updates:
   # The Spring / jOOQ / Kotlin / JUnit versions the examples pin were watched by the compiler
   # repository's dependabot while they lived there. They are here now, so this is where they are
-  # watched. Changes are made on `develop` and reach `main` at a Souther release, so the bumps go
-  # to `develop`. souther.version is not dependabot's: a Souther release sets it on both branches
-  # (bin/set-version.sh), and `develop` holds the next SNAPSHOT.
+  # watched. souther-* is deliberately not excluded: `main` pins a release, so a souther bump is
+  # dependabot's to open like any other. It targets the default branch, `main`; those bumps reach
+  # `develop` by a merge.
   - package-ecosystem: maven
     directory: "/"
-    target-branch: develop
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
-    ignore:
-      - dependency-name: "org.souther-lang:souther-runtime"
-      - dependency-name: "org.souther-lang:souther-compiler"
     groups:
       maven-plugins:
         patterns:
@@ -26,7 +22,6 @@ updates:
 
   - package-ecosystem: github-actions
     directory: "/"
-    target-branch: develop
     schedule:
       interval: weekly
     groups:
