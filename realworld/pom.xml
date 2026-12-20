@@ -17,17 +17,6 @@
         actually runs: it starts Boot and connects to H2 through jOOQ.
     </description>
 
-    <dependencyManagement>
-        <dependencies>
-            <dependency>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-dependencies</artifactId>
-                <version>4.1.0</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
 
     <dependencies>
         <!-- The runtime for Souther's generated output. Each input source has its own decoder and its
@@ -59,8 +48,8 @@
     <build>
         <plugins>
             <!-- This module is meant to be started and pointed at somebody else's frontend, so it
-                 declares the plugin that starts it: `mvn -pl realworld spring-boot:run`. The version
-                 comes from the BOM imported above, so it cannot drift from the starters. -->
+                 declares the plugin that starts it: `mvn -pl realworld spring-boot:run`. Its version
+                 is the root pom's pluginManagement, at the Spring Boot the starters are. -->
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
