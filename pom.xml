@@ -38,8 +38,8 @@
         <souther.plugin.version>0.2.0</souther.plugin.version>
         <raoh.version>0.9.0</raoh.version>
         <junit.version>6.1.3</junit.version>
-        <jooq.version>3.21.9</jooq.version>
-        <spring-boot.version>4.1.1</spring-boot.version>
+        <jooq.version>3.21.10</jooq.version>
+        <spring-boot.version>4.2.1</spring-boot.version>
     </properties>
 
     <!-- Every module is managed from here, and no module imports a BOM of its own: an import in a
