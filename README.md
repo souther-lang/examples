@@ -337,7 +337,7 @@ The whole of it is the plugin and the version it compiles with:
 
 ```kotlin
 plugins {
-    kotlin("jvm") version "2.2.21"
+    kotlin("jvm") version "2.4.21"
     id("org.souther-lang.souther") version "0.2.0"
 }
 
