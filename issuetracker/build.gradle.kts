@@ -2,10 +2,10 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
 plugins {
-    kotlin("jvm") version "2.2.21"
+    kotlin("jvm") version "2.4.21"
     // Kotlin classes are final by default, and Spring needs @Configuration and @Transactional classes
     // open to proxy them. This plugin opens exactly those.
-    kotlin("plugin.spring") version "2.2.21"
+    kotlin("plugin.spring") version "2.4.21"
     // Declared for `bootRun`. bootJar is turned off below, so the build's artifact stays a plain jar
     // like the Maven examples'.
     id("org.springframework.boot") version "4.2.1"
